@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.1
+
+- Version matched to the rest of the RUIN suite; no changes.
+
 ## 0.9.0
 
 - **Sightings at your own spot read "You are here"**: hovering a report made where you stand no longer says "here from you".
