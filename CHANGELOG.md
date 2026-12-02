@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.2
+
+- Version matched to the rest of the RUIN suite; no changes.
+
 ## 0.9.1
 
 - Version matched to the rest of the RUIN suite; no changes.
