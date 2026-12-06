@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **Most Wanted shows the whole org's kills and deaths.** When you log in, the org brings you up to date on the last week: every member sends their own kills and deaths, and one member passes on the rest. Before, kills were never caught up and you mostly saw your own. A kill passed on for someone outside the org is ignored, and catching up never sets off the revenge or "killed 3 members" alerts.
+
 ## 0.9.2
 
 - Version matched to the rest of the RUIN suite; no changes.

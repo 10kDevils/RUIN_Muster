@@ -42,8 +42,9 @@ local function prune(list)
     for i = #list, 1, -1 do if now() - (list[i].t or 0) > KEEP then table.remove(list, i) end end
 end
 
+-- the whole list: shared history comes in out of order
 local function seen(list, a, b, t)
-    for i = #list, math.max(1, #list - 50), -1 do
+    for i = #list, 1, -1 do
         local e = list[i]
         if key(e.k) == key(a) and key(e.v) == key(b) and math.abs((e.t or 0) - t) <= DEDUPE then return true end
     end
@@ -115,7 +116,7 @@ function Wanted.AddDeath(d, sender)
     w.deaths[#w.deaths + 1] = e
     prune(w.deaths)
     local row = Wanted.Row(e.k)
-    if row and row.week >= 3 and row.week % 3 == 0 then
+    if row and row.week >= 3 and row.week % 3 == 0 and now() - t < 600 then      -- not for catch-up history
         M:Toast(("%s%s|r has killed %d RUIN members this week (last: %s in %s)."):format(C.bad, short(e.k), row.week, short(e.v), e.z), { sound = true })
     end
     Wanted.Refresh()
@@ -136,6 +137,18 @@ local function reportKill(victim, guild)
     M:Send("SLAY", d, "ORG", nil, R.PRIORITY.NORMAL)
 end
 
+-- Is this name one of the org's members (any guild of it)?
+local function orgMember(name)
+    if type(name) ~= "string" or name == "" then return false end
+    if R.IsMember and R:IsMember(name) then return true end
+    local ok, list = pcall(R.GetOrgMembers, R)
+    if ok and type(list) == "table" then
+        for _, m in ipairs(list) do if m.name and key(m.name) == key(name) then return true end end
+    end
+    return false
+end
+Wanted.OrgMember = orgMember
+
 function Wanted.AddKill(d, sender)
     if type(d) ~= "table" or type(d.v) ~= "string" then return end
     local w = store()
@@ -148,7 +161,7 @@ function Wanted.AddKill(d, sender)
     w.kills[#w.kills + 1] = e
     prune(w.kills)
     local row = Wanted.Row(e.v)
-    if row and row.week > 0 then
+    if row and row.week > 0 and now() - t < 600 then
         M:Toast(("Revenge! %s killed Most Wanted %s%s|r."):format(W.ClassName(e.k), C.bad, short(e.v)), { sound = true })
     end
     Wanted.Refresh()
@@ -307,21 +320,44 @@ local function onPlate(_, unit)
     end
 end
 
--- Share the last week with someone who connected (Muster's ASK). One member answers.
+-- Someone connected (Muster's ASK): bring them up to date on the last week.
+-- Every member sends their own kills and deaths (nobody else can vouch for
+-- them), and one member, whoever goes first, passes on everything else the
+-- org saw while they were away, marked as passed on (r).
 local lastHeard, sharePending = -999, false
+local function lastWeek(list, keep, limit)
+    local out = {}
+    for i = #list, 1, -1 do
+        local e = list[i]
+        if now() - (e.t or 0) <= WEEK and keep(e) then out[#out + 1] = e end
+    end
+    table.sort(out, function(a, b) return a.t > b.t end)
+    for i = #out, limit + 1, -1 do out[i] = nil end
+    return out
+end
 function Wanted.Share()
     if sharePending then return end
     sharePending = true
     local asked = GetTime()
-    C_Timer.After(4 + math.random() * 10, function()
+    local me = key(R:GetPlayer().name)
+    -- your own, soon
+    C_Timer.After(1 + math.random() * 4, function()
+        for _, k in ipairs(lastWeek(store().kills, function(e) return key(e.k) == me end, 40)) do
+            M:Send("SLAY", { v = k.v, vg = k.vg, z = k.z, t = k.t }, "ORG", nil, R.PRIORITY.BULK)
+        end
+        for _, d in ipairs(lastWeek(store().deaths, function(e) return key(e.v) == me end, 40)) do
+            M:Send("WANTED", { k = d.k, kg = d.kg, v = d.v, vg = d.vg, z = d.z, t = d.t }, "ORG", nil, R.PRIORITY.BULK)
+        end
+    end)
+    -- everyone else's, from one member
+    C_Timer.After(6 + math.random() * 10, function()
         sharePending = false
         if lastHeard >= asked then return end
-        local n = 0
-        for i = #store().deaths, 1, -1 do
-            local d = store().deaths[i]
-            if now() - d.t > WEEK or n >= 60 then break end
-            n = n + 1
-            M:Send("WANTED", d, "ORG", nil, R.PRIORITY.BULK)
+        for _, d in ipairs(lastWeek(store().deaths, function(e) return key(e.v) ~= me end, 60)) do
+            M:Send("WANTED", { k = d.k, kg = d.kg, v = d.v, vg = d.vg, z = d.z, t = d.t, r = 1 }, "ORG", nil, R.PRIORITY.BULK)
+        end
+        for _, k in ipairs(lastWeek(store().kills, function(e) return key(e.k) ~= me end, 60)) do
+            M:Send("SLAY", { k = k.k, v = k.v, vg = k.vg, z = k.z, t = k.t, r = 1 }, "ORG", nil, R.PRIORITY.BULK)
         end
     end)
 end
@@ -403,9 +439,22 @@ function Wanted.Count() return #Wanted.MostWanted(false) end
 function Wanted.Init(module, mdb)
     M, db = module, mdb
     store()
-    M:Listen("WANTED", function(_, d, sender) lastHeard = GetTime(); Wanted.AddDeath(d, sender) end)
-    -- a kill is the sender's own: nobody claims kills for someone else
-    M:Listen("SLAY", function(_, d, sender) if type(d) == "table" then d.k = sender end; Wanted.AddKill(d, sender) end)
+    M:Listen("WANTED", function(_, d, sender)
+        if type(d) == "table" and d.r then lastHeard = GetTime() end   -- someone is already passing the week on
+        Wanted.AddDeath(d, sender)
+    end)
+    -- a kill is the sender's own: nobody claims kills for someone else, except
+    -- passing on an org member's kill from the last week (r)
+    M:Listen("SLAY", function(_, d, sender)
+        if type(d) ~= "table" then return end
+        if d.r then
+            lastHeard = GetTime()
+            if not orgMember(d.k) then return end
+        else
+            d.k = sender
+        end
+        Wanted.AddKill(d, sender)
+    end)
     M:RegisterEvent("PLAYER_DEAD", onDeath)
     M:RegisterEvent("CHAT_MSG_COMBAT_HONOR_GAIN", onHonor)
     hkCount = lifetimeKills()
