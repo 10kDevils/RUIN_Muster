@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.5
 
 - **Raid readiness** (Plan > Readiness). Each member's RUIN shares their Onyxia attunement, fire resistance and potions, elixirs and flasks; the picked raid's sign-ups list theirs, with a summary of roles and who's attuned.
 - **A reminder the day before** a raid you signed up for.
