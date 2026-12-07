@@ -15,3 +15,4 @@ Wanted.lua
 WarRoom.lua
 Loot.lua
 Attendance.lua
+Raids.lua

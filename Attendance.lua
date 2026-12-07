@@ -18,7 +18,7 @@ ns.Attendance = A
 local SEASON = 90 * 86400
 local WINDOW = 3 * 3600          -- an event counts as running for three hours from its start
 local SNAP_EVERY = 300
-local REMIND = { 30, 5 }          -- minutes before
+local REMIND = { 5, 30, 1440 }    -- minutes before, nearest first (1440: the day before, raids only)
 
 local M, MC, db
 local ui = {}
@@ -170,11 +170,15 @@ function A.CheckReminders()
             local left = ev.at - now()
             db.reminded[id] = db.reminded[id] or {}
             for _, mins in ipairs(REMIND) do
-                if left > 0 and left <= mins * 60 and not db.reminded[id][mins] then
+                if left > 0 and left <= mins * 60 and not db.reminded[id][mins] and (mins < 1440 or ev.kind == "Raid") then
                     -- tell only the nearest reminder due (no 30 and 5 at once after a late login)
                     for _, other in ipairs(REMIND) do if other >= mins then db.reminded[id][other] = true end end
                     local role = s.role == "T" and "tank" or s.role == "H" and "healer" or "damage"
-                    M:Toast(("%s starts in %d min (you signed up as %s)."):format(ev.title, math.max(1, math.ceil(left / 60)), role), { sound = true })
+                    if mins == 1440 then
+                        M:Toast(("%s is %s (you signed up as %s). Get ready: Muster > Plan > Readiness."):format(ev.title, W.WhenText(ev.at), role), { sound = true })
+                    else
+                        M:Toast(("%s starts in %d min (you signed up as %s)."):format(ev.title, math.max(1, math.ceil(left / 60)), role), { sound = true })
+                    end
                     n = n + 1
                     break
                 end

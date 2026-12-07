@@ -4,6 +4,9 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## Unreleased
 
+- **Raid readiness** (Plan > Readiness). Each member's RUIN shares their Onyxia attunement, fire resistance and potions, elixirs and flasks; the picked raid's sign-ups list theirs, with a summary of roles and who's attuned.
+- **A reminder the day before** a raid you signed up for.
+- **Wishlist** (Loot > Wishlist). With RUIN Codex: each open raid's bosses, the pieces RUIN members want from them and how high they rank, and who already has each.
 - **Most Wanted shows the whole org's kills and deaths.** When you log in, the org brings you up to date on the last week: every member sends their own kills and deaths, and one member passes on the rest. Before, kills were never caught up and you mostly saw your own. A kill passed on for someone outside the org is ignored, and catching up never sets off the revenge or "killed 3 members" alerts.
 
 ## 0.9.2

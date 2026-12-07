@@ -374,6 +374,7 @@ end
 -- Someone just connected: share the upcoming events we know.
 function M:OnAsk()
     if ns.Wanted then ns.Wanted.Share() end
+    if ns.Raids then ns.Raids.Share() end
     if ns.Loot then ns.Loot.Share() end
     C_Timer.After(2 + math.random() * 8, function()
         local now = GetServerTime()
@@ -1439,7 +1440,7 @@ ns.MusterInternals = internals
 -- Plan (the picked event's raid groups, squads and after-action report), Loot
 -- (soft reserves and drops) and Sightings.
 local TABS = { "Wanted", "Events", "Plan", "Loot", "Sightings" }
-local SUBS = { Plan = { "Groups", "Squads" }, Loot = { "Reserves", "Drops", "Attendance" }, Wanted = { "Most Wanted", "Bounties" } }
+local SUBS = { Plan = { "Groups", "Squads", "Readiness" }, Loot = { "Reserves", "Drops", "Wishlist", "Attendance" }, Wanted = { "Most Wanted", "Bounties" } }
 local function tabIndex(name) for i, n in ipairs(TABS) do if n == name then return i end end end
 local sub = {}           -- top tab name -> its own sub-tabs
 
@@ -1453,9 +1454,11 @@ local function buildPage(panel)
     end
     buildRoster(sub.Plan.pages[1])
     ns.WarRoom.Build(sub.Plan.pages[2])
+    if ns.Raids then ns.Raids.BuildReadiness(sub.Plan.pages[3]) end
     buildReserves(sub.Loot.pages[1])
     ns.Loot.Build(sub.Loot.pages[2])
-    if ns.Attendance then ns.Attendance.Build(sub.Loot.pages[3]) end
+    if ns.Raids then ns.Raids.BuildWishlist(sub.Loot.pages[3]) end
+    if ns.Attendance then ns.Attendance.Build(sub.Loot.pages[4]) end
     ns.Wanted.Build(sub.Wanted.pages[1])
     buildBounties(sub.Wanted.pages[2])
     ns.World.BuildSightings(ui.tabs.pages[tabIndex("Sightings")])
@@ -1475,6 +1478,10 @@ local function buildPage(panel)
             refreshRoster()
         elseif page == "Squads" then
             ns.WarRoom.Refresh()
+        elseif page == "Readiness" then
+            ns.Raids.Refresh()
+        elseif page == "Wishlist" then
+            ns.Raids.RefreshWishlist()
         elseif page == "Attendance" then
             ns.Attendance.Refresh()
         elseif page == "Reserves" then
@@ -1537,6 +1544,8 @@ function M:OnEnable()
     ns.WarRoom.Init(self, internals)
     ns.Loot.Init(self, internals, db)
     if ns.Attendance then ns.Attendance.Init(self, internals, db) end
+    if ns.Raids then ns.Raids.Init(self, internals, db) end
+    self.WantedList, self.Raids = ns.Wanted, ns.Raids      -- for RUIN Core's weekly recap
 
     R:Subscribe("CHANNELS_CHANGED", function()
         C_Timer.After(6, function() if R:IsConnected() then self:Send("ASK", {}, "ORG") end end)
