@@ -165,6 +165,10 @@ end
 -- Plan > Readiness
 ---------------------------------------------------------------------------
 local ROLE = { T = "Tank", H = "Healer", D = "DPS" }
+-- the columns' x (row labels and headings) and headings
+local COLS = { { 6, "Name" }, { 180, "Role" }, { 245, "Attunement" }, { 340, "Fire res." }, { 425, "Consumables" }, { 530, "Wishlist" } }
+local ATT = 3
+local function count(n, one, many) return n .. " " .. (n == 1 and one or many) end
 local function tick(ok) return ok and (C.good .. "yes|r") or (C.bad .. "no|r") end
 
 function RD.BuildReadiness(page)
@@ -178,12 +182,16 @@ function RD.BuildReadiness(page)
     ui.refresh.tip = "Share your attunement, fire resistance and consumables now (they're shared by themselves as they change)."
     ui.sum = W.Label(page, "", "GameFontHighlightSmall")
     ui.sum:SetPoint("TOPLEFT", 0, -32)
-    ui.sum:SetPoint("RIGHT", page, "RIGHT", -8, 0)
+    ui.sum:SetPoint("TOPRIGHT", page, "TOPRIGHT", -8, -32)
     ui.sum:SetJustifyH("LEFT")
     ui.sum:SetWordWrap(false)
-    local head = W.Label(page, "", "GameFontDisableSmall")
-    head:SetPoint("TOPLEFT", 6, -52)
-    ui.head = head
+    -- one heading per column, at the same x as the row's labels
+    ui.head = {}
+    for _, c in ipairs(COLS) do
+        local l = W.Label(page, c[2], "GameFontDisableSmall")
+        l:SetPoint("TOPLEFT", c[1], -52)
+        ui.head[#ui.head + 1] = l
+    end
     ui.list = W.List(page, 22, function(row)
         row.name = W.Label(row, ""); row.name:SetPoint("LEFT", 6, 0); row.name:SetWidth(170); row.name:SetWordWrap(false)
         row.role = W.Label(row, "", "GameFontHighlightSmall"); row.role:SetPoint("LEFT", 180, 0); row.role:SetWidth(60)
@@ -216,10 +224,10 @@ function RD.Refresh()
     if ui.pick and ui.pick.Refresh then ui.pick.Refresh() end
     local ev = MC.pickedEvent()
     local rows, s, raid = RD.Rows(ev)
-    ui.head:SetText("Name" .. string.rep(" ", 46) .. "Role          " .. ((raid == nil or raid == "Onyxia's Lair") and "Ony attuned   " or "Attunement     ")
-        .. "Fire res.        Consumables          Wishlist")
+    ui.head[ATT]:SetText((raid == nil or raid == "Onyxia's Lair") and "Ony attuned" or "Attunement")
     if ev then
-        ui.sum:SetText(("%s%s|r  ·  %d signed (%d tanks, %d healers, %d DPS)  ·  %s%d attuned|r%s"):format(C.white, raid or ev.title, s.n, s.T, s.H, s.D,
+        ui.sum:SetText(("%s%s|r  ·  %d signed (%s, %s, %d DPS)  ·  %s%d attuned|r%s"):format(C.white, raid or ev.title, s.n,
+            count(s.T, "tank", "tanks"), count(s.H, "healer", "healers"), s.D,
             C.good, s.attuned, s.noData > 0 and (C.dim .. "  ·  " .. s.noData .. " without RUIN data|r") or ""))
         ui.list:SetEmptyText("Nobody has signed up yet.")
     else
@@ -273,7 +281,8 @@ function RD.BuildWishlist(page)
     wui.raidBtn:SetPoint("TOPLEFT", 0, 0)
     wui.info = W.Label(page, "", "GameFontHighlightSmall")
     wui.info:SetPoint("LEFT", wui.raidBtn, "RIGHT", 10, 0)
-    wui.info:SetPoint("RIGHT", page, "RIGHT", -8, 0)
+    -- the right edge on the dropdown's row too (the page's RIGHT is its middle)
+    wui.info:SetPoint("RIGHT", page, "TOPRIGHT", -8, -(wui.raidBtn:GetHeight() or 22) / 2)
     wui.info:SetJustifyH("LEFT")
     wui.info:SetWordWrap(false)
     wui.list = W.List(page, 22, function(row)
@@ -302,6 +311,23 @@ function RD.BuildWishlist(page)
     page:HookScript("OnShow", RD.RefreshWishlist)
 end
 
+-- "No raid is open yet: Onyxia's Lair, Barrow Deeps and Hyjal Summit open on 9 December."
+local function nextOpen(wl)
+    -- open, but no loot list known for any of them (the game hasn't sent the Journal's drops yet)
+    local okOpen, open = pcall(function() return wl.OpenRaids and wl.OpenRaids() end)
+    if okOpen and type(open) == "table" and #open > 0 then
+        return "The raids are open, but RUIN has no loot list for them yet."
+    end
+    local text = "No raid is open yet."
+    local ok, up = pcall(function() return wl.Upcoming and wl.Upcoming() end)
+    if not (ok and type(up) == "table" and up[1]) then return text end
+    local names = {}
+    for _, r in ipairs(up) do if r.at == up[1].at then names[#names + 1] = r.name end end
+    local list = #names == 1 and names[1] or (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names])
+    local d = date("*t", up[1].at)
+    return ("No raid is open yet: %s open%s on %d %s."):format(list, #names == 1 and "s" or "", d.day, date("%B", up[1].at))
+end
+
 function RD.RefreshWishlist()
     if not (wui.page and wui.page:IsVisible()) then return end
     local wl = codexWL()
@@ -313,9 +339,17 @@ function RD.RefreshWishlist()
     local rows, shown = RD.WishRows(wui.raid)
     wui.raid = shown
     if wui.raidBtn.Refresh then wui.raidBtn.Refresh() end
-    wui.info:SetText(shown and (C.dim .. "What RUIN members want from " .. shown .. " (their Best in Slot picks), and who already has it. "
-        .. wl.Members() .. " lists heard.|r") or (C.dim .. "No raid is open yet.|r"))
-    wui.list:SetEmptyText("Nobody's wishlist has anything from this raid yet. Lists come from level 60s with RUIN Codex.")
+    if shown then
+        wui.info:SetText(C.dim .. "What RUIN members want from " .. shown .. " (their Best in Slot picks), and who already has it. "
+            .. wl.Members() .. " lists heard.|r")
+        wui.list:SetEmptyText("Nobody's wishlist has anything from this raid yet. Lists come from level 60s with RUIN Codex.")
+    else
+        -- no raid open: one message, in the list, and when the next ones open
+        local okOpen, open = pcall(function() return wl.OpenRaids and wl.OpenRaids() end)
+        wui.raidBtn:SetText((okOpen and type(open) == "table" and #open > 0) and "Raid: no loot list yet" or "Raid: none open")
+        wui.info:SetText("")
+        wui.list:SetEmptyText(nextOpen(wl))
+    end
     wui.list:SetItems(rows)
 end
 

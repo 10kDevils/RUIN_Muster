@@ -43,10 +43,16 @@ local function prune(list)
 end
 
 -- the whole list: shared history comes in out of order
+-- (the time is compared first: names are only worked out for the few entries
+-- within DEDUPE seconds, not for every entry of the month)
 local function seen(list, a, b, t)
+    local ka, kb
     for i = #list, 1, -1 do
         local e = list[i]
-        if key(e.k) == key(a) and key(e.v) == key(b) and math.abs((e.t or 0) - t) <= DEDUPE then return true end
+        if math.abs((e.t or 0) - t) <= DEDUPE then
+            ka, kb = ka or key(a), kb or key(b)
+            if key(e.k) == ka and key(e.v) == kb then return true end
+        end
     end
     return false
 end
@@ -252,9 +258,25 @@ end
 -- The lists
 ---------------------------------------------------------------------------
 -- A killer's numbers: { name, guild, week, total, last, zone, victims }
+-- One killer's row, as MostWanted(true) has it (asked for every enemy
+-- nameplate, so only that killer's deaths are counted, with no sort)
 function Wanted.Row(name)
-    for _, r in ipairs(Wanted.MostWanted(true)) do if key(r.name) == key(name) then return r end end
-    return nil
+    local want, r = key(name), nil
+    for _, d in ipairs(store().deaths) do
+        if key(d.k) == want then
+            r = r or { name = d.k, week = 0, total = 0, last = 0, victims = {} }
+            r.total = r.total + 1
+            if now() - d.t <= WEEK then r.week = r.week + 1 end
+            if d.t > r.last then r.last, r.zone = d.t, d.z end
+            r.guild = d.kg or r.guild
+            r.victims[short(d.v)] = true
+        end
+    end
+    if not r then return nil end
+    local n = 0
+    for _ in pairs(r.victims) do n = n + 1 end
+    r.victimCount = n
+    return r
 end
 
 function Wanted.MostWanted(all)

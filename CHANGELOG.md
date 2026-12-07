@@ -8,6 +8,7 @@ Versioning: the third number counts the meaningful changes made since the second
 - **A reminder the day before** a raid you signed up for.
 - **Wishlist** (Loot > Wishlist). With RUIN Codex: each open raid's bosses, the pieces RUIN members want from them and how high they rank, and who already has each.
 - **Most Wanted shows the whole org's kills and deaths.** When you log in, the org brings you up to date on the last week: every member sends their own kills and deaths, and one member passes on the rest. Before, kills were never caught up and you mostly saw your own. A kill passed on for someone outside the org is ignored, and catching up never sets off the revenge or "killed 3 members" alerts.
+- **Smoother around enemy players.** The Most Wanted check on each enemy nameplate, and catching up on the org's kills and deaths at login, now take a fraction of the work they did with a month of history.
 
 ## 0.9.2
 
