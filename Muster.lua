@@ -22,7 +22,7 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.6" })
+local M = R:RegisterModule("Muster", { version = "0.9.7" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
@@ -965,6 +965,7 @@ local function buildEvents(page)
     -- Top line: the list's title, practice mode, and (for whoever can post) New event.
     ui.listHeader = W.Header(page, "Upcoming events")
     ui.listHeader:SetPoint("TOPLEFT", 0, -4)
+    if ns.Sync and ns.Sync.AttachToEvents then ui.discordBtn = ns.Sync.AttachToEvents(page, ui.listHeader) end
     ui.newBtn = W.Button(page, "New event", 96, function()
         ui.formOpen = not ui.formOpen
         refreshPage()
