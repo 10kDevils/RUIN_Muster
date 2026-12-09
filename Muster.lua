@@ -530,16 +530,20 @@ function M:GetOpenSlots()
     return list
 end
 
--- For other modules (Codex raid planning): upcoming events, soonest first.
--- Each: { id, title, kind, at, size, signed = number signed up }
+-- For other modules (Codex raid planning, Finder): upcoming events, soonest
+-- first. Each: { id, title, kind, at, size, signed = number signed up, by,
+-- open = { T, H, D } still needed (nil when the event asks for no roles),
+-- mine = true when you're signed up }
 function M:GetUpcoming()
     local list, now = {}, GetServerTime()
     if not db then return list end
+    local me = R:GetPlayerGUID()
     for _, ev in pairs(db.events) do
         if ev.at > now and not ev.practice then
             local n = 0
             for _ in pairs(ev.signups) do n = n + 1 end
-            list[#list + 1] = { id = ev.id, title = ev.title, kind = ev.kind, at = ev.at, size = ev.size, signed = n }
+            list[#list + 1] = { id = ev.id, title = ev.title, kind = ev.kind, at = ev.at, size = ev.size, signed = n,
+                by = ev.by, open = openSlots(ev), mine = (me and ev.signups[me]) and true or nil }
         end
     end
     table.sort(list, function(a, b) return a.at < b.at end)

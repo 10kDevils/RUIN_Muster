@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- Other RUIN modules can see which roles each upcoming event still needs (Finder lists every event of your activity).
+
 ## 0.9.5
 
 - **Raid readiness** (Plan > Readiness). Each member's RUIN shares their Onyxia attunement, fire resistance and potions, elixirs and flasks; the picked raid's sign-ups list theirs, with a summary of roles and who's attuned.
