@@ -4,11 +4,11 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## 0.9.7
 
+- **Sync to Discord** (for officers running the RUIN Scribe). `/muster scribe` turns on a small movable button that appears whenever events, sign-ups or rosters have changed since the game last saved, with how many. One click reloads your UI, which saves them, and the Scribe posts them to the org's Discord within seconds. WoW saves addon data only on a reload, logout or exit, and addons can't reload by themselves, so it always takes the click. `/muster sync` does the same; in combat it waits. Practice events and finished ones don't count.
 - **Copy for Discord: no program needed.** A new button beside "Upcoming events" (or `/muster discord`) copies every upcoming event, with sign-ups, rosters and reserves, into a code. In Discord, type `/muster sync`, paste it, and RUIN Herald updates all the event posts; events you deleted disappear there too. Long codes come in a few parts, one per paste box. Anyone can copy; who can paste in Discord is the server's choice (Manage Server by default).
 
 ## 0.9.6
 
-- **Sync to Discord** (for officers running the RUIN Scribe). `/muster scribe` turns on a small movable button that appears whenever events, sign-ups or rosters have changed since the game last saved, with how many. One click reloads your UI, which saves them, and the Scribe posts them to the org's Discord within seconds. WoW saves addon data only on a reload, logout or exit, and addons can't reload by themselves, so it always takes the click. `/muster sync` does the same; in combat it waits. Practice events and finished ones don't count.
 - Other RUIN modules can see which roles each upcoming event still needs (Finder lists every event of your activity).
 
 ## 0.9.5
