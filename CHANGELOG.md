@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.6
 
 - Other RUIN modules can see which roles each upcoming event still needs (Finder lists every event of your activity).
 
