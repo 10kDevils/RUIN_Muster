@@ -2,6 +2,12 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.12
+
+- **Events made in Discord come into Muster.** When an officer's RUIN Scribe brings events made with RUIN Herald's `/event create`, that officer's Muster adds them at login or reload and shares them with the org. Each is posted by the member's linked character, so it's theirs to edit or delete, whatever their guild rank. Muster remembers the ones it added, so one deleted in game doesn't come back. Discord has them already, so they don't light up Sync to Discord.
+- Copy for Discord codes now tell RUIN Herald which Discord-made events the game has, so deleting one in game removes it from Discord too.
+- Most Wanted > Recent shows who killed whom in full; the zone and time moved over to make room.
+
 ## 0.9.11
 
 - **Events remember who posted them by character ID**, not just by name, so the org's Discord can show every poster's whole name exactly. Only the poster (the game vouches for who sent it) or a verified officer can set it, and editing an event never changes it. Events from older versions simply don't have one.

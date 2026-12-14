@@ -399,13 +399,23 @@ function Wanted.Build(page)
     ui.info:SetWordWrap(false)
     ui.list = W.List(page, 22, function(row)
         row.a = W.Label(row, "")
-        row.a:SetPoint("LEFT", 6, 0); row.a:SetWidth(200); row.a:SetWordWrap(false)
+        row.a:SetPoint("LEFT", 6, 0); row.a:SetWordWrap(false)
         row.b = W.Label(row, "", "GameFontHighlightSmall")
-        row.b:SetPoint("LEFT", 210, 0); row.b:SetPoint("RIGHT", row, "RIGHT", -110, 0); row.b:SetWordWrap(false)
+        row.b:SetWordWrap(false)
+        -- the first column's width: a name (Most Wanted, Slayers), or "who killed whom" (Recent)
+        function row.Columns(w)
+            if row.colW == w then return end
+            row.colW = w
+            row.a:SetWidth(w)
+            row.b:ClearAllPoints()
+            row.b:SetPoint("LEFT", w + 10, 0); row.b:SetPoint("RIGHT", row, "RIGHT", -110, 0)
+        end
+        row.Columns(200)
         row.btn = W.Button(row, "Bounty", 70)
         row.btn:SetPoint("RIGHT", -2, 0)
     end, function(row, e)
         row.btn:Hide()
+        row.Columns((e.mw or e.sl) and 200 or 420)
         if e.mw then
             local r = e.mw
             row.a:SetText(("%s%d.|r %s%s|r%s"):format(C.dim, e.i, C.bad, short(r.name), r.guild and (C.dim .. " <" .. r.guild .. ">|r") or ""))

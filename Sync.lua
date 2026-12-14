@@ -293,7 +293,14 @@ function S.Payload()
     for code, c in pairs(type(d and d.linkClaims) == "table" and d.linkClaims or {}) do
         if type(c) == "table" then links[#links + 1] = { code, c.n, c.g, c.c, c.gu, c.t } end
     end
-    return { v = 1, t = now, by = by, e = list, l = #links > 0 and links or nil }, #list
+    -- events made in Discord that this Muster added (discordSeen): RUIN Herald
+    -- then knows the game has them, so one missing from the list was deleted
+    local seen = {}
+    for id in pairs(type(d and d.discordSeen) == "table" and d.discordSeen or {}) do
+        if type(id) == "string" then seen[#seen + 1] = id end
+    end
+    table.sort(seen)
+    return { v = 1, t = now, by = by, e = list, l = #links > 0 and links or nil, sn = #seen > 0 and seen or nil }, #list
 end
 
 -- The code, split into parts that fit Discord's paste boxes.
@@ -447,6 +454,55 @@ function S.ApplyInbox()
     return n
 end
 
+-- Events made in Discord (/event create), from the Scribe's inbox. RUIN Herald
+-- made each for the member's linked character, so in game it is theirs like
+-- any event they post (they, or an officer, can edit or delete it). Only an
+-- officer's Muster adds them, since only an officer can share an event that
+-- someone else posted. discordSeen remembers each one, so an event deleted in
+-- game isn't added again, and (through the Scribe) tells RUIN Herald the
+-- game has it. Discord has these already, so they don't light up Sync.
+local EVENT_KINDS = { Raid = true, Dungeon = true, PvP = true, Leveling = true, Social = true }
+local SEEN_DAYS = 100
+local MAX_AHEAD = 90 * 86400
+
+function S.ApplyInboxEvents()
+    local list = type(RUIN_DiscordInbox) == "table" and RUIN_DiscordInbox.ev
+    local dbm = db()
+    if type(list) ~= "table" or not dbm or type(dbm.events) ~= "table" then return 0 end
+    local me = R.GetPlayer and R:GetPlayer()
+    if not (me and me.name and officer(me.name)) then return 0 end
+    if type(dbm.discordSeen) ~= "table" then dbm.discordSeen = {} end
+    local seen, now, n = dbm.discordSeen, GetServerTime(), 0
+    for id, t in pairs(seen) do
+        if type(t) ~= "number" or t < now - SEEN_DAYS * 86400 then seen[id] = nil end
+    end
+    for _, e in ipairs(list) do
+        if type(e) == "table" and type(e.id) == "string" and #e.id <= 48 and e.id:match("^D%x+$") and not seen[e.id]
+           and type(e.title) == "string" and e.title ~= "" and type(e.by) == "string" and e.by ~= ""
+           and type(e.at) == "number" and e.at > now - KEEP_AFTER and e.at < now + MAX_AHEAD then
+            seen[e.id] = now
+            if not dbm.events[e.id] then
+                local ev = {
+                    id = e.id, title = e.title:sub(1, 40), kind = EVENT_KINDS[e.kind] and e.kind or "Raid",
+                    at = math.floor(e.at), by = e.by:sub(1, 48),
+                    bg = type(e.bg) == "string" and e.bg:match("^Player%-%d+%-%x+$") and e.bg or nil,
+                    gu = type(e.gu) == "string" and e.gu ~= "" and e.gu:sub(1, 48) or nil,
+                    signups = {}, t = sane(e.t) or now,
+                    desc = type(e.desc) == "string" and e.desc:sub(1, 120) or "",
+                }
+                local size = tonumber(e.size)
+                if size and size > 0 then ev.size = size end
+                dbm.events[e.id] = ev
+                S.FromDiscord(e.id, nil, ev)
+                M:Send("EVENT", ev, "ORG", nil, R.PRIORITY and R.PRIORITY.BULK)
+                n = n + 1
+            end
+        end
+    end
+    if n > 0 then changed() end
+    return n
+end
+
 local listening = false
 local starter = CreateFrame("Frame")
 starter:RegisterEvent("PLAYER_LOGIN")
@@ -461,6 +517,8 @@ starter:SetScript("OnEvent", function()
     local function apply()
         tries = tries + 1
         if db() and type(db().events) == "table" and (not R.IsConnected or R:IsConnected()) then
+            local e = S.ApplyInboxEvents()           -- events first: sign-ups may be for them
+            if e > 0 then M:Print(("Added %d event%s made in Discord."):format(e, e == 1 and "" or "s")) end
             local n = S.ApplyInbox()
             if n > 0 then M:Print(("Added %d sign-up%s from Discord."):format(n, n == 1 and "" or "s")) end
         elseif tries < 12 then

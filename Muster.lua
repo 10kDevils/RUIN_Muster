@@ -22,7 +22,7 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.11" })
+local M = R:RegisterModule("Muster", { version = "0.9.12" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
@@ -157,11 +157,16 @@ local function canRemoveBounty(b)
     return b.practice or practicing() or R:IsOfficer() or sameName(UnitName("player"), b.by)
 end
 -- Officers manage every event; other ranks allowed to create manage their own.
+-- Made in Discord (/event create): RUIN Herald's ids are D + 15 hex digits,
+-- longer than any id Muster makes. The member's Discord role let them make it,
+-- so it's theirs to manage whatever their guild rank.
+local function madeInDiscord(ev) return type(ev.id) == "string" and #ev.id == 16 and ev.id:match("^D%x+$") ~= nil end
+
 local function canManage(ev)
     if not ev then return false end
     if R:IsOfficer() or practicing() or ev.practice then return true end
     local me = R:GetPlayer()
-    return canCreate() and me ~= nil and ev.by == me.name
+    return (canCreate() or madeInDiscord(ev)) and me ~= nil and ev.by == me.name
 end
 
 -- Put an event on the in-game Guild Calendar too (needs a guild rank that
