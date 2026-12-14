@@ -21,6 +21,7 @@ Part of the **RUIN Gaming Companion App**. Requires **RUIN Core** (0.3.15 or lat
 - **Soft reserves:** sign up, then shift-click an item (or type its name) on the Reserves page. Everyone sees who reserved what, and clashes are counted.
 - **Reminders:** an alert 15 minutes before an event you signed up for, with your group.
 - **Copy for Discord:** the button beside "Upcoming events" (or `/muster discord`) copies every upcoming event into a code. In Discord, type `/muster sync` and paste it, and RUIN Herald updates the event posts. Nothing to install.
+- **Sign up from Discord:** members with the Citizen role can use the Tank / Healer / DPS / Withdraw buttons on RUIN Herald's event posts, after linking once with `/muster link CODE` (Herald gives the code).
 - **Sync to Discord (officers running the RUIN Scribe):** `/muster scribe` turns on a small button that appears when events or sign-ups have changed since the game last saved. One click reloads your UI so the RUIN Scribe can post the changes to the org's Discord (`/muster sync` does the same).
 - **Practice mode:** tick *Practice mode* on the Events page or type `/muster practice` to post and sign up alone; practice events stay on your screen.
 

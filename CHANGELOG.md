@@ -2,6 +2,23 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.11
+
+- **Events remember who posted them by character ID**, not just by name, so the org's Discord can show every poster's whole name exactly. Only the poster (the game vouches for who sent it) or a verified officer can set it, and editing an event never changes it. Events from older versions simply don't have one.
+
+## 0.9.10
+
+- The Leave and Delete buttons on events are wide enough for their names.
+- **Sync to Discord only for changes Discord doesn't have.** Sign-ups and withdrawals that came from Discord no longer light up the Sync to Discord button; changes made in game still do, even on the same event.
+
+## 0.9.9
+
+- **Sign up from Discord.** RUIN Herald's event posts get Tank, Healer, DPS and Withdraw buttons for members with the server's Citizen role. The first time, Herald gives a code: type `/muster link CODE` here once and your Discord account is tied to this character (RUIN checks the game says it's really you). Discord sign-ups reach Muster through an officer's RUIN Scribe at their next login or reload, and are shared with everyone from there. Only verified officers can pass on Discord sign-ups, and your own newer choice in game always wins.
+
+## 0.9.8
+
+- **Times in your clock.** Event times show as 6:00 PM or 18:00, whichever you chose in RUIN Settings > Display > Clock (or like WoW's own clock), including the event picker that was always 24-hour. The New event time box also takes a time typed any way: 18:00, 6pm, 6:30 PM, 1830. (Needs the RUIN Core that has the Clock setting.)
+
 ## 0.9.7
 
 - **Sync to Discord** (for officers running the RUIN Scribe). `/muster scribe` turns on a small movable button that appears whenever events, sign-ups or rosters have changed since the game last saved, with how many. One click reloads your UI, which saves them, and the Scribe posts them to the org's Discord within seconds. WoW saves addon data only on a reload, logout or exit, and addons can't reload by themselves, so it always takes the click. `/muster sync` does the same; in combat it waits. Practice events and finished ones don't count.

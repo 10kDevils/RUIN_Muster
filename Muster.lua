@@ -22,7 +22,7 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.7" })
+local M = R:RegisterModule("Muster", { version = "0.9.11" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
@@ -98,6 +98,8 @@ local function mayChange(ev, sender) return ev ~= nil and (sameName(sender, ev.b
 M.MayChange = mayChange
 
 local function whenText(at) return W.WhenText(at) end
+-- "Wed 8:00 PM" or "Wed 20:00", in the player's clock (RUIN Settings > Display > Clock)
+local function dayClock(at) return W.ClockText and (date("%a ", at) .. W.ClockText(at)) or date("%a %H:%M", at) end
 
 local refreshPage = function() end
 local changed
@@ -224,7 +226,7 @@ function M:Create(title, whenText_, opts)
     local at = parseWhen(whenText_)
     if title == "" or not at then return self:Print("Need a title and a time like 2026-10-24 20:00.") end
     local p = R:GetPlayer()
-    local ev = { id = newId(), title = title, kind = opts.kind or "Raid", at = at, by = p.name, gu = p.guild,
+    local ev = { id = newId(), title = title, kind = opts.kind or "Raid", at = at, by = p.name, bg = p.guid, gu = p.guild,
                  signups = {}, t = GetServerTime(), desc = (opts.desc or ""):sub(1, 120) }
     if opts.size and opts.size ~= "Open" then ev.size = tonumber(opts.size) end
     if type(opts.need) == "table" and ((opts.need[1] or 0) + (opts.need[2] or 0) + (opts.need[3] or 0)) > 0 then
@@ -300,9 +302,14 @@ function M:OnEvent(ev, sender)
     -- the author or a moderator; nobody takes over someone else's event
     if cur and not cur.practice then
         if not mayChange(cur, sender) then return end
-        ev.by, ev.gu = cur.by, cur.gu
+        ev.by, ev.gu, ev.bg = cur.by, cur.gu, cur.bg
     elseif not mayChange(ev, sender) then
         return
+    else
+        -- the poster's character ID: from the poster themselves (the game
+        -- vouches for the sender), or passed on by a moderator
+        local own = sameName(sender, ev.by) and (not R.GUIDMatches or R:GUIDMatches(sender, ev.bg))
+        if type(ev.bg) ~= "string" or not ev.bg:match("^Player%-%d+%-%x+$") or not (own or moderator(sender)) then ev.bg = nil end
     end
     if type(ev.by) ~= "string" then return end
     ev.practice = nil
@@ -501,7 +508,7 @@ local function rollWeekly(now)
             local week = (ev.week or 0) + 1
             local nid = (ev.series or ev.id) .. "w" .. week
             if not db.events[nid] then
-                local nxt = { id = nid, title = ev.title, kind = ev.kind, at = ev.at + WEEK, by = ev.by, gu = ev.gu,
+                local nxt = { id = nid, title = ev.title, kind = ev.kind, at = ev.at + WEEK, by = ev.by, bg = ev.bg, gu = ev.gu,
                               signups = {}, t = GetServerTime(), desc = ev.desc, size = ev.size, need = ev.need,
                               weekly = true, series = ev.series or ev.id, week = week, practice = ev.practice,
                               rally = ev.rally }
@@ -1069,15 +1076,15 @@ local function buildEvents(page)
         -- the rally part (CONTESTED, zone and distance) has its own text just
         -- left of the buttons, so a long title gets cut off instead of it
         row.rally = W.Label(row, "")
-        row.rally:SetPoint("RIGHT", row, "RIGHT", -222, 0)
+        row.rally:SetPoint("RIGHT", row, "RIGHT", -240, 0)
         row.rally:SetWordWrap(false)
         row.text = W.Label(row, "")
         row.text:SetPoint("LEFT", 4, 0)
         row.text:SetPoint("RIGHT", row.rally, "LEFT", -2, 0)
         row.text:SetWordWrap(false)
-        row.del = W.Button(row, "Delete", 56)
+        row.del = W.Button(row, "Delete", 62)
         row.del:SetPoint("RIGHT", 0, 0)
-        row.no = W.Button(row, "Leave", 48)
+        row.no = W.Button(row, "Leave", 62)   -- room for the whole word
         row.no:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
         local prevBtn = row.no
         for _, role in ipairs({ "D", "H", "T" }) do
@@ -1177,11 +1184,11 @@ local function eventPicker(page, onChange)
             for _, ev in ipairs(items or {}) do ids[#ids + 1] = ev.id; byId[ev.id] = ev end
             return ids
         end,
-        label = function(id) local ev = byId[id]; return ev and (ev.title .. "  ·  " .. date("%a %H:%M", ev.at)) or tostring(id) end,
+        label = function(id) local ev = byId[id]; return ev and (ev.title .. "  ·  " .. dayClock(ev.at)) or tostring(id) end,
         current = function() return ui.picked end, pick = function(id) ui.picked = id; onChange() end })
     b.Refresh = function()
         local ev = pickedEvent()
-        b:SetText(ev and (ev.title .. "  ·  " .. date("%a %H:%M", ev.at)) or "No upcoming events")
+        b:SetText(ev and (ev.title .. "  ·  " .. dayClock(ev.at)) or "No upcoming events")
     end
     return b
 end

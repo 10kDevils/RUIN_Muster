@@ -32,25 +32,38 @@ end
 -- What the Scribe would send for each event, as one string per event id.
 -- Practice events and events that have ended are left out, as the Scribe
 -- and the Discord channel leave them out.
+-- One event as the Scribe would send it (nil for practice or finished events).
+local function entryFor(ev, now)
+    if type(ev) ~= "table" or ev.practice or type(ev.at) ~= "number" or ev.at + KEEP_AFTER <= now then return nil end
+    local parts = {}
+    if type(ev.signups) == "table" then
+        for guid, s in pairs(ev.signups) do
+            if type(s) == "table" and s.role then
+                parts[#parts + 1] = tostring(guid) .. ":" .. tostring(s.role) .. ":" .. tostring(s.t or 0) .. ":" .. tostring(s.sr or "")
+            end
+        end
+    end
+    table.sort(parts)
+    return tostring(ev.t or 0) .. "/" .. tostring(ev.rosterT or 0) .. "/" .. table.concat(parts, ",")
+end
+
 function S.Snapshot()
     local d, out = db(), {}
     if not d or type(d.events) ~= "table" then return out end
     local now = GetServerTime()
     for id, ev in pairs(d.events) do
-        if type(ev) == "table" and not ev.practice and type(ev.at) == "number" and ev.at + KEEP_AFTER > now then
-            local parts = {}
-            if type(ev.signups) == "table" then
-                for guid, s in pairs(ev.signups) do
-                    if type(s) == "table" and s.role then
-                        parts[#parts + 1] = tostring(guid) .. ":" .. tostring(s.role) .. ":" .. tostring(s.t or 0) .. ":" .. tostring(s.sr or "")
-                    end
-                end
-            end
-            table.sort(parts)
-            out[tostring(id)] = tostring(ev.t or 0) .. "/" .. tostring(ev.rosterT or 0) .. "/" .. table.concat(parts, ",")
-        end
+        local e = entryFor(ev, now)
+        if e then out[tostring(id)] = e end
     end
     return out
+end
+
+-- A change that came from Discord is already in Discord: don't ask for a
+-- sync because of it. (If the event had other changes waiting, those still count.)
+function S.FromDiscord(id, before, ev)
+    if S.saved and S.saved[tostring(id)] == before then
+        S.saved[tostring(id)] = entryFor(ev, GetServerTime())
+    end
 end
 
 -- How many events were added, changed or removed since the last save.
@@ -156,7 +169,7 @@ end)
 -- payload = { v = 1, t = export time, by = who, e = { event, ... } }
 -- event   = { id, title, kind, at, t, by, gu, desc, size, weekly (1/0), need,
 --             rally zone, signups { [guid] = { name, class, role, t, reserve } },
---             roster { [guid] = group }, rosterT }
+--             roster { [guid] = group }, rosterT, poster's character ID }
 -- The RUIN Platform's Worker reads it (worker/src/code.js).
 ---------------------------------------------------------------------------
 local CODE_PREFIX = "RUIN-DISCORD1:"
@@ -268,7 +281,7 @@ function S.Payload()
                 list[#list + 1] = { ev.id, ev.title or "?", ev.kind or "Raid", ev.at, tonumber(ev.t) or 0, ev.by, ev.gu,
                     ev.desc, tonumber(ev.size), ev.weekly and 1 or 0, type(ev.need) == "table" and ev.need or nil,
                     type(ev.rally) == "table" and ev.rally.zone or nil, signups,
-                    type(ev.roster) == "table" and ev.roster or nil, tonumber(ev.rosterT) }
+                    type(ev.roster) == "table" and ev.roster or nil, tonumber(ev.rosterT), type(ev.bg) == "string" and ev.bg or nil }
             end
         end
     end
@@ -276,7 +289,11 @@ function S.Payload()
     realm = realm or (GetRealmName and GetRealmName()) or ""
     local by = name or "?"
     if realm ~= "" then by = by .. "-" .. (realm:gsub("%s", "")) end
-    return { v = 1, t = now, by = by, e = list }, #list
+    local links = {}
+    for code, c in pairs(type(d and d.linkClaims) == "table" and d.linkClaims or {}) do
+        if type(c) == "table" then links[#links + 1] = { code, c.n, c.g, c.c, c.gu, c.t } end
+    end
+    return { v = 1, t = now, by = by, e = list, l = #links > 0 and links or nil }, #list
 end
 
 -- The code, split into parts that fit Discord's paste boxes.
@@ -319,7 +336,141 @@ function S.AttachToEvents(page, heading)
     return b
 end
 
--- /muster scribe (on/off), /muster sync and /muster discord, beside Muster's own commands
+---------------------------------------------------------------------------
+-- Signing up from Discord
+-- In Discord, members click Tank / Healer / DPS / Withdraw on RUIN Herald's
+-- event posts. First they link their Discord account to their character:
+-- Herald gives a code, they type /muster link CODE here, and every RUIN
+-- client keeps the claim only if it really came from that character (the
+-- game vouches for who sent a message). Scribes and Copy for Discord carry
+-- the claims to Herald.
+-- The Scribe writes Discord sign-ups into DiscordInbox.lua (in this addon's
+-- folder), which the game reads at login and on a reload. An officer's Muster
+-- adds them to the events and shares them (DSIGN); other players accept a
+-- Discord sign-up only from a verified officer, and only if it's newer than
+-- what that player chose in game.
+---------------------------------------------------------------------------
+local LINK_KEEP = 7 * 86400
+local function sameName(a, b) return R.SameName and R:SameName(a, b) or a == b end
+local function sane(t) if R.SaneTime then return R:SaneTime(t) end return tonumber(t) end
+local function officer(name)
+    if R.IsModeratorName then return R:IsModeratorName(name) end
+    return R.IsOfficerName and R:IsOfficerName(name) or false
+end
+local function changed() if ns.MusterInternals then ns.MusterInternals.changed() end end
+
+local function keepClaim(code, n, g, c, gu, t)
+    local d = db()
+    if not d then return end
+    if type(d.linkClaims) ~= "table" then d.linkClaims = {} end
+    local now = GetServerTime()
+    for k, v in pairs(d.linkClaims) do
+        if type(v) ~= "table" or (v.t or 0) < now - LINK_KEEP then d.linkClaims[k] = nil end
+    end
+    d.linkClaims[code] = { n = n, g = g, c = c, gu = gu, t = t }
+end
+
+function S.Link(code)
+    code = tostring(code or ""):upper():gsub("[%s%-]", "")
+    if not code:match("^[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]$") then
+        return M:Print("Type the 6-character code RUIN Herald gave you in Discord: /muster link K7P2QX")
+    end
+    local p = R:GetPlayer()
+    local t = GetServerTime()
+    keepClaim(code, p.name, p.guid, p.class, p.guild, t)
+    M:Send("LINK", { c = code, n = p.name, g = p.guid, cl = p.class, gu = p.guild, t = t }, "ORG")
+    M:Print(("Linking your Discord account to %s. Discord confirms after an officer's RUIN Scribe next syncs (usually within minutes); then the sign-up buttons work for you."):format(p.name))
+end
+
+function S.OnLink(_, d, sender)
+    if type(d) ~= "table" or type(d.c) ~= "string" or not d.c:match("^[A-Z0-9]+$") or #d.c ~= 6 then return end
+    -- only for yourself: the name is the sender's, the GUID theirs
+    if not sameName(d.n, sender) or type(d.g) ~= "string" then return end
+    if R.GUIDMatches and not R:GUIDMatches(sender, d.g) then return end
+    local t = sane(d.t)
+    if not t then return end
+    keepClaim(d.c, d.n, d.g, type(d.cl) == "string" and d.cl or nil, type(d.gu) == "string" and d.gu or nil, t)
+end
+
+-- Put one Discord sign-up into the event if it's newer than what's there.
+local function applySignup(ev, g, s)
+    local cur = ev.signups[g]
+    if cur and (cur.t or 0) >= (s.t or 0) then return false end
+    if s.role then
+        ev.signups[g] = { n = s.n, gu = s.gu, c = s.c, role = s.role, t = s.t, sr = cur and cur.sr, d = 1 }
+    elseif cur then
+        ev.signups[g] = nil
+    else
+        return false
+    end
+    return true
+end
+
+function S.OnDiscordSign(_, d, sender)
+    if not officer(sender) then return end                 -- relayed by a verified officer only
+    local dbm = db()
+    local ev = dbm and type(d) == "table" and type(d.id) == "string" and dbm.events and dbm.events[d.id]
+    if not ev or ev.practice or type(d.g) ~= "string" or type(d.s) ~= "table" then return end
+    local s = d.s
+    s.t = sane(s.t)
+    if not s.t or type(s.n) ~= "string" then return end
+    if s.role ~= nil and s.role ~= "T" and s.role ~= "H" and s.role ~= "D" then return end
+    local before = entryFor(ev, GetServerTime())
+    if applySignup(ev, d.g, { n = s.n, gu = s.gu, c = s.c, role = s.role, t = s.t }) then
+        S.FromDiscord(d.id, before, ev)
+        changed()
+    end
+end
+
+-- Apply the Scribe's inbox; an officer also shares what was new to the org.
+function S.ApplyInbox()
+    local inbox = type(RUIN_DiscordInbox) == "table" and RUIN_DiscordInbox.s
+    local dbm = db()
+    if type(inbox) ~= "table" or not dbm or type(dbm.events) ~= "table" then return 0 end
+    local share = R.IsOfficer and R:IsOfficer()
+    local n = 0
+    for _, e in ipairs(inbox) do
+        local ev = type(e) == "table" and type(e.e) == "string" and dbm.events[e.e]
+        local role = e.r ~= "X" and e.r or nil
+        if ev and not ev.practice and type(e.g) == "string" and type(e.n) == "string" and tonumber(e.t)
+           and (role == nil or role == "T" or role == "H" or role == "D") then
+            local s = { n = e.n, gu = e.gu, c = e.c, role = role, t = tonumber(e.t) }
+            local before = entryFor(ev, GetServerTime())
+            if applySignup(ev, e.g, s) then
+                S.FromDiscord(e.e, before, ev)
+                n = n + 1
+                if share then M:Send("DSIGN", { id = e.e, g = e.g, s = s }, "ORG") end
+            end
+        end
+    end
+    if n > 0 then changed() end
+    return n
+end
+
+local listening = false
+local starter = CreateFrame("Frame")
+starter:RegisterEvent("PLAYER_LOGIN")
+starter:SetScript("OnEvent", function()
+    if not listening and M.Listen then
+        listening = true
+        M:Listen("LINK", S.OnLink)
+        M:Listen("DSIGN", S.OnDiscordSign)
+    end
+    -- once Muster has its data and the org channel is up
+    local tries = 0
+    local function apply()
+        tries = tries + 1
+        if db() and type(db().events) == "table" and (not R.IsConnected or R:IsConnected()) then
+            local n = S.ApplyInbox()
+            if n > 0 then M:Print(("Added %d sign-up%s from Discord."):format(n, n == 1 and "" or "s")) end
+        elseif tries < 12 then
+            C_Timer.After(10, apply)
+        end
+    end
+    C_Timer.After(15, apply)
+end)
+
+-- /muster scribe (on/off), /muster sync, /muster discord and /muster link, beside Muster's own commands
 local muster = SlashCmdList.RUINMUSTER
 SlashCmdList.RUINMUSTER = function(input)
     local cmd = ((input or ""):match("^%s*(%S*)") or ""):lower()
@@ -329,6 +480,8 @@ SlashCmdList.RUINMUSTER = function(input)
         return S.Sync()
     elseif cmd == "discord" then
         return S.CopyForDiscord()
+    elseif cmd == "link" then
+        return S.Link((input or ""):match("^%s*%S+%s+(.-)%s*$"))
     end
     if muster then return muster(input) end
 end
