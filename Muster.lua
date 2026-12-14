@@ -22,12 +22,13 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.12" })
+local M = R:RegisterModule("Muster", { version = "0.9.13" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
 -- Default tanks / healers / DPS for each size; officers can change them.
-local NEED_FOR = { ["5"] = { 1, 1, 3 }, ["10"] = { 2, 3, 5 }, ["20"] = { 3, 5, 12 }, ["40"] = { 5, 10, 25 } }
+-- tanks, healers, melee, ranged for each group size (the poster can change them)
+local NEED_FOR = { ["5"] = { 1, 1, 1, 2 }, ["10"] = { 2, 3, 2, 3 }, ["20"] = { 3, 5, 6, 6 }, ["40"] = { 5, 10, 12, 13 } }
 local REMIND_BEFORE = 15 * 60
 local KEEP_AFTER = 6 * 3600
 local WEEK = 7 * 86400
@@ -43,11 +44,25 @@ local DEFAULTS = { events = {}, reminded = {}, practice = false, bounties = {}, 
 ns.Muster = M
 
 local db
-local ui = { kind = "Raid", size = "Open", need = { 0, 0, 0 }, weekly = false, rally = false, bKind = "Guild" }
+local ui = { kind = "Raid", size = "Open", need = { 0, 0, 0, 0 }, weekly = false, rally = false, bKind = "Guild" }
 ns.MusterUI = ui      -- for tests
 
-local ROLE_NAMES = { T = "Tank", H = "Healer", D = "DPS" }
-local ROLE_ORDER = { "T", "H", "D" }
+-- Roles: Tank, Healer, Melee, Ranged. "D" (DPS) is how versions before the
+-- melee/ranged split sign up; it's still accepted and shown as DPS.
+local ROLE_NAMES = { T = "Tank", H = "Healer", M = "Melee", R = "Ranged", D = "DPS" }
+local ROLE_ORDER = { "T", "H", "M", "R", "D" }
+local VALID_ROLE = { T = true, H = true, M = true, R = true, D = true }
+M.VALID_ROLE = VALID_ROLE
+
+-- What an event needs. ev.need stays { tanks, healers, damage } so older
+-- versions (and other modules) read it as before; ev.needDps = { melee,
+-- ranged } splits the damage, and is left out when the poster didn't.
+local function needOf(ev)
+    if type(ev.need) ~= "table" then return nil end
+    local t, h, d = tonumber(ev.need[1]) or 0, tonumber(ev.need[2]) or 0, tonumber(ev.need[3]) or 0
+    local split = type(ev.needDps) == "table" and ev.needDps or nil
+    return { T = t, H = h, D = d, M = split and (tonumber(split[1]) or 0) or nil, R = split and (tonumber(split[2]) or 0) or nil }
+end
 
 local function newId()
     return tostring(R:GetPlayerGUID() or "x"):sub(-5) .. GetServerTime() % 100000 .. math.random(10, 99)
@@ -61,22 +76,28 @@ local function parseWhen(text)
     return time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi) })
 end
 
+-- n.dps: all damage dealers (melee, ranged, and DPS from older versions)
 local function counts(ev)
-    local n = { T = 0, H = 0, D = 0 }
+    local n = { T = 0, H = 0, M = 0, R = 0, D = 0 }
     for _, s in pairs(ev.signups or {}) do
         if n[s.role] then n[s.role] = n[s.role] + 1 end
     end
+    n.dps = n.M + n.R + n.D
     return n
 end
 
 -- How many of each role are still wanted (nil when the event has no limits).
+-- open.D is all damage still wanted, so modules that know only T/H/D work.
 local function openSlots(ev)
-    if type(ev.need) ~= "table" then return nil end
-    local n, open, any = counts(ev), {}, false
-    for i, r in ipairs(ROLE_ORDER) do
-        open[r] = math.max(0, (tonumber(ev.need[i]) or 0) - n[r])
-        if open[r] > 0 then any = true end
+    local need = needOf(ev)
+    if not need then return nil end
+    local n, any = counts(ev), false
+    local open = { T = math.max(0, need.T - n.T), H = math.max(0, need.H - n.H), D = math.max(0, need.D - n.dps) }
+    if need.M then
+        open.M = math.max(0, need.M - n.M)
+        open.R = math.max(0, need.R - n.R)
     end
+    for _, v in pairs(open) do if v > 0 then any = true end end
     return open, any
 end
 
@@ -234,8 +255,17 @@ function M:Create(title, whenText_, opts)
     local ev = { id = newId(), title = title, kind = opts.kind or "Raid", at = at, by = p.name, bg = p.guid, gu = p.guild,
                  signups = {}, t = GetServerTime(), desc = (opts.desc or ""):sub(1, 120) }
     if opts.size and opts.size ~= "Open" then ev.size = tonumber(opts.size) end
-    if type(opts.need) == "table" and ((opts.need[1] or 0) + (opts.need[2] or 0) + (opts.need[3] or 0)) > 0 then
-        ev.need = { tonumber(opts.need[1]) or 0, tonumber(opts.need[2]) or 0, tonumber(opts.need[3]) or 0 }
+    -- opts.need: { tanks, healers, melee, ranged } from the form, or
+    -- { tanks, healers, damage } from other modules
+    if type(opts.need) == "table" then
+        local t, h = tonumber(opts.need[1]) or 0, tonumber(opts.need[2]) or 0
+        local m, r = tonumber(opts.need[3]) or 0, tonumber(opts.need[4])
+        if r then
+            if t + h + m + r > 0 then ev.need = { t, h, m + r } end
+            if m + r > 0 then ev.needDps = { m, r } end
+        elseif t + h + m > 0 then
+            ev.need = { t, h, m }
+        end
     end
     if opts.weekly then ev.weekly, ev.series, ev.week = true, ev.id, 0 end
     if opts.rally then
@@ -274,7 +304,7 @@ function M:StopRepeating(id)
     changed()
 end
 
--- role: "T" | "H" | "D" | nil (withdraw). Keeps your soft reserve.
+-- role: "T" | "H" | "M" | "R" | nil (withdraw); "D" from older callers. Keeps your soft reserve.
 function M:SignUp(id, role)
     local ev = db.events[id]
     if not ev then return end
@@ -370,7 +400,7 @@ function M:OnSign(d, sender)
     if cur and not sameName(cur.n, sender) then return end
     d.s.t = sane(d.s.t)
     if not d.s.t then return end
-    if d.s.role ~= nil and d.s.role ~= "T" and d.s.role ~= "H" and d.s.role ~= "D" then return end
+    if d.s.role ~= nil and not VALID_ROLE[d.s.role] then return end
     if cur and (cur.t or 0) > (d.s.t or 0) then return end
     ev.signups[d.g] = d.s.role and d.s or nil
     changed()
@@ -451,7 +481,7 @@ function M:AutoRoster(id)
     local list = sortedSignups(ev)
     for _, role in ipairs(ROLE_ORDER) do
         for _, e in ipairs(list) do
-            if e.s.role == role then place(e.g, role ~= "D") end
+            if e.s.role == role then place(e.g, role == "T" or role == "H") end
         end
     end
     ev.roster, ev.rosterT = roster, GetServerTime()
@@ -526,7 +556,8 @@ local function rollWeekly(now)
 end
 
 -- For RUIN Finder: upcoming events that still want players, soonest first.
--- Each: { id, title, kind, at, open = { T = n, H = n, D = n } }
+-- Each: { id, title, kind, at, open = { T = n, H = n, D = n, M = n, R = n } }
+-- (D is all damage still wanted; M and R only when the poster split it)
 function M:GetOpenSlots()
     local list, now = {}, GetServerTime()
     if not db then return list end
@@ -544,7 +575,7 @@ end
 
 -- For other modules (Codex raid planning, Finder): upcoming events, soonest
 -- first. Each: { id, title, kind, at, size, signed = number signed up, by,
--- open = { T, H, D } still needed (nil when the event asks for no roles),
+-- open = { T, H, D [, M, R] } still needed (nil when the event asks for no roles),
 -- mine = true when you're signed up }
 function M:GetUpcoming()
     local list, now = {}, GetServerTime()
@@ -937,13 +968,20 @@ local function upcoming()
 end
 
 local function needText(ev)
-    local n = counts(ev)
+    local n, need = counts(ev), needOf(ev)
     local out = {}
-    for i, r in ipairs(ROLE_ORDER) do
-        local want = ev.need and tonumber(ev.need[i]) or nil
-        local have = n[r]
-        local col = (want and have >= want) and C.good or C.white
-        out[#out + 1] = W.RoleIcon(r) .. col .. (want and (have .. "/" .. want) or tostring(have)) .. "|r"
+    local function add(role, have, want)
+        local col = (want and want > 0 and have >= want) and C.good or C.white
+        out[#out + 1] = W.RoleIcon(role) .. col .. ((want and want > 0) and (have .. "/" .. want) or tostring(have)) .. "|r"
+    end
+    add("T", n.T, need and need.T)
+    add("H", n.H, need and need.H)
+    if need and not need.M and need.D > 0 then
+        add("D", n.dps, need.D)                   -- posted before the split: damage as one
+    else
+        add("M", n.M, need and need.M)
+        add("R", n.R, need and need.R)
+        if n.D > 0 then add("D", n.D) end         -- signed up as DPS on an older version
     end
     return table.concat(out, " ")
 end
@@ -1018,11 +1056,11 @@ local function buildEvents(page)
     local needBoxes = {}
     local size = W.Cycle(f, 100, SIZES, function() return ui.size end, function(v)
         ui.size = v
-        local d = NEED_FOR[v] or { 0, 0, 0 }
-        for i = 1, 3 do ui.need[i] = d[i]; needBoxes[i]:SetText(d[i] > 0 and tostring(d[i]) or "") end
+        local d = NEED_FOR[v] or { 0, 0, 0, 0 }
+        for i = 1, 4 do ui.need[i] = d[i]; needBoxes[i]:SetText(d[i] > 0 and tostring(d[i]) or "") end
     end, "Size: ")
     size:SetPoint("LEFT", kind, "RIGHT", 6, 0)
-    size.tipTitle = "Group size; fills in how many tanks, healers and DPS are needed"
+    size.tipTitle = "Group size; fills in how many tanks, healers, melee and ranged are needed"
     local cal = W.Check(f, "Guild Calendar", function() return db.calendar ~= false end, function(v) db.calendar = v end)
     cal:SetPoint("LEFT", size, "RIGHT", 10, 0)
     cal.label:SetFontObject(GameFontHighlightSmall)
@@ -1045,7 +1083,7 @@ local function buildEvents(page)
     local nl = W.Label(f, C.dim .. "Needs|r", "GameFontHighlightSmall")
     nl:SetPoint("LEFT", desc, "RIGHT", 10, 0)
     local prev = nl
-    for i, role in ipairs({ "T", "H", "D" }) do
+    for i, role in ipairs({ "T", "H", "M", "R" }) do
         local icon = W.Label(f, W.RoleIcon(role, 14))
         icon:SetPoint("LEFT", prev, "RIGHT", i == 1 and 6 or 8, 0)
         local b = W.EditBox(f, 30, function(t) ui.need[i] = tonumber(t) or 0 end)
@@ -1062,7 +1100,7 @@ local function buildEvents(page)
     rally:SetPoint("LEFT", weekly, "RIGHT", 58, 0)
     rally.tip = "Put a rally point on everyone's map where you stand now."
     local post = W.Button(f, "Post", 72, function()
-        for i = 1, 3 do ui.need[i] = tonumber(needBoxes[i]:GetText()) or 0 end
+        for i = 1, 4 do ui.need[i] = tonumber(needBoxes[i]:GetText()) or 0 end
         local at, err = when:GetTime()
         if not at then return M:Print("Check the start time: " .. tostring(err) .. ".") end
         if at < GetServerTime() - 60 then return M:Print("That start time has already passed. Pick a later day or time.") end
@@ -1092,7 +1130,7 @@ local function buildEvents(page)
         row.no = W.Button(row, "Leave", 62)   -- room for the whole word
         row.no:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
         local prevBtn = row.no
-        for _, role in ipairs({ "D", "H", "T" }) do
+        for _, role in ipairs({ "R", "M", "H", "T" }) do
             local key = role:lower()
             row[key] = W.Button(row, W.RoleIcon(role, 16), 34)
             row[key]:SetPoint("RIGHT", prevBtn, "LEFT", -2, 0)
@@ -1115,11 +1153,12 @@ local function buildEvents(page)
         row.tip = eventTooltip(ev)
         row.t:SetScript("OnClick", function() M:SignUp(ev.id, "T") end)
         row.h:SetScript("OnClick", function() M:SignUp(ev.id, "H") end)
-        row.d:SetScript("OnClick", function() M:SignUp(ev.id, "D") end)
+        row.m:SetScript("OnClick", function() M:SignUp(ev.id, "M") end)
+        row.r:SetScript("OnClick", function() M:SignUp(ev.id, "R") end)
         row.no:SetScript("OnClick", function() M:SignUp(ev.id, nil) end)
         -- line the buttons up from the right, without gaps for hidden ones
         local right = nil
-        for _, b in ipairs({ row.del, row.no, row.d, row.h, row.t }) do
+        for _, b in ipairs({ row.del, row.no, row.r, row.m, row.h, row.t }) do
             local show = (b ~= row.del or canManage(ev)) and (b ~= row.no or mine ~= nil)
             b:SetShown(show)
             if show then

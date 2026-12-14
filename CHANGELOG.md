@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.13
+
+- **DPS is now Melee or Ranged.** Each event has Tank, Healer, Melee and Ranged sign-up buttons, and the New event form asks how many of each are needed (the size presets split damage evenly, a little in favor of ranged). Auto-fill, War Room squads, Plan > Readiness and reminders know both. Works alongside older versions: their DPS sign-ups are kept and shown as DPS, events still tell them the total damage needed, and events posted before the split show damage as one number.
+
 ## 0.9.12
 
 - **Events made in Discord come into Muster.** When an officer's RUIN Scribe brings events made with RUIN Herald's `/event create`, that officer's Muster adds them at login or reload and shares them with the org. Each is posted by the member's linked character, so it's theirs to edit or delete, whatever their guild rank. Muster remembers the ones it added, so one deleted in game doesn't come back. Discord has them already, so they don't light up Sync to Discord.

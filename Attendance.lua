@@ -173,7 +173,7 @@ function A.CheckReminders()
                 if left > 0 and left <= mins * 60 and not db.reminded[id][mins] and (mins < 1440 or ev.kind == "Raid") then
                     -- tell only the nearest reminder due (no 30 and 5 at once after a late login)
                     for _, other in ipairs(REMIND) do if other >= mins then db.reminded[id][other] = true end end
-                    local role = s.role == "T" and "tank" or s.role == "H" and "healer" or "damage"
+                    local role = ({ T = "tank", H = "healer", M = "melee", R = "ranged" })[s.role] or "damage"
                     if mins == 1440 then
                         M:Toast(("%s is %s (you signed up as %s). Get ready: Muster > Plan > Readiness."):format(ev.title, W.WhenText(ev.at), role), { sound = true })
                     else

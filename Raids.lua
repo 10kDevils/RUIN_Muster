@@ -135,7 +135,7 @@ end
 
 -- the picked event's sign-ups with their readiness, and a summary
 function RD.Rows(ev)
-    local rows, sum = {}, { n = 0, T = 0, H = 0, D = 0, attuned = 0, noData = 0 }
+    local rows, sum = {}, { n = 0, T = 0, H = 0, M = 0, R = 0, D = 0, attuned = 0, noData = 0 }
     local raid = RD.RaidOf(ev)
     local codex = R:GetModule("Codex")
     local wl = codex and codex.Wishlist
@@ -164,7 +164,7 @@ end
 ---------------------------------------------------------------------------
 -- Plan > Readiness
 ---------------------------------------------------------------------------
-local ROLE = { T = "Tank", H = "Healer", D = "DPS" }
+local ROLE = { T = "Tank", H = "Healer", M = "Melee", R = "Ranged", D = "DPS" }
 -- the columns' x (row labels and headings) and headings
 local COLS = { { 6, "Name" }, { 180, "Role" }, { 245, "Attunement" }, { 340, "Fire res." }, { 425, "Consumables" }, { 530, "Wishlist" } }
 local ATT = 3
@@ -226,8 +226,9 @@ function RD.Refresh()
     local rows, s, raid = RD.Rows(ev)
     ui.head[ATT]:SetText((raid == nil or raid == "Onyxia's Lair") and "Ony attuned" or "Attunement")
     if ev then
-        ui.sum:SetText(("%s%s|r  ·  %d signed (%s, %s, %d DPS)  ·  %s%d attuned|r%s"):format(C.white, raid or ev.title, s.n,
-            count(s.T, "tank", "tanks"), count(s.H, "healer", "healers"), s.D,
+        -- "DPS" only for sign-ups from versions before the melee/ranged split
+        ui.sum:SetText(("%s%s|r  ·  %d signed (%s, %s, %d melee, %d ranged%s)  ·  %s%d attuned|r%s"):format(C.white, raid or ev.title, s.n,
+            count(s.T, "tank", "tanks"), count(s.H, "healer", "healers"), s.M, s.R, s.D > 0 and (", " .. s.D .. " DPS") or "",
             C.good, s.attuned, s.noData > 0 and (C.dim .. "  ·  " .. s.noData .. " without RUIN data|r") or ""))
         ui.list:SetEmptyText("Nobody has signed up yet.")
     else

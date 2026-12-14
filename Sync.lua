@@ -169,7 +169,9 @@ end)
 -- payload = { v = 1, t = export time, by = who, e = { event, ... } }
 -- event   = { id, title, kind, at, t, by, gu, desc, size, weekly (1/0), need,
 --             rally zone, signups { [guid] = { name, class, role, t, reserve } },
---             roster { [guid] = group }, rosterT, poster's character ID }
+--             roster { [guid] = group }, rosterT, poster's character ID,
+--             needDps { melee, ranged } }
+-- payload.l = link claims, payload.sn = events made in Discord this Muster added
 -- The RUIN Platform's Worker reads it (worker/src/code.js).
 ---------------------------------------------------------------------------
 local CODE_PREFIX = "RUIN-DISCORD1:"
@@ -281,7 +283,8 @@ function S.Payload()
                 list[#list + 1] = { ev.id, ev.title or "?", ev.kind or "Raid", ev.at, tonumber(ev.t) or 0, ev.by, ev.gu,
                     ev.desc, tonumber(ev.size), ev.weekly and 1 or 0, type(ev.need) == "table" and ev.need or nil,
                     type(ev.rally) == "table" and ev.rally.zone or nil, signups,
-                    type(ev.roster) == "table" and ev.roster or nil, tonumber(ev.rosterT), type(ev.bg) == "string" and ev.bg or nil }
+                    type(ev.roster) == "table" and ev.roster or nil, tonumber(ev.rosterT), type(ev.bg) == "string" and ev.bg or nil,
+                    type(ev.needDps) == "table" and ev.needDps or nil }
             end
         end
     end
@@ -421,7 +424,7 @@ function S.OnDiscordSign(_, d, sender)
     local s = d.s
     s.t = sane(s.t)
     if not s.t or type(s.n) ~= "string" then return end
-    if s.role ~= nil and s.role ~= "T" and s.role ~= "H" and s.role ~= "D" then return end
+    if s.role ~= nil and not (M.VALID_ROLE or {})[s.role] then return end
     local before = entryFor(ev, GetServerTime())
     if applySignup(ev, d.g, { n = s.n, gu = s.gu, c = s.c, role = s.role, t = s.t }) then
         S.FromDiscord(d.id, before, ev)
@@ -440,7 +443,7 @@ function S.ApplyInbox()
         local ev = type(e) == "table" and type(e.e) == "string" and dbm.events[e.e]
         local role = e.r ~= "X" and e.r or nil
         if ev and not ev.practice and type(e.g) == "string" and type(e.n) == "string" and tonumber(e.t)
-           and (role == nil or role == "T" or role == "H" or role == "D") then
+           and (role == nil or (M.VALID_ROLE or {})[role]) then
             local s = { n = e.n, gu = e.gu, c = e.c, role = role, t = tonumber(e.t) }
             local before = entryFor(ev, GetServerTime())
             if applySignup(ev, e.g, s) then

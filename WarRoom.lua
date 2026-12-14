@@ -107,7 +107,7 @@ function WarRoom.AutoSquads(ev, count)
     end
     local signed = MC.sortedSignups(ev)
     local idx = 0
-    for _, role in ipairs({ "T", "H", "D" }) do
+    for _, role in ipairs({ "T", "H", "M", "R", "D" }) do
         for _, e in ipairs(signed) do
             if e.s.role == role then
                 idx = idx % count + 1
