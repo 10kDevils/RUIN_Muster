@@ -2,6 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.14
+
+- Weekly events keep their melee and ranged counts when the next week is posted (they were left out).
+- Copy for Discord codes say which weekly series an event belongs to, so RUIN Herald can move a weekly post on to next week.
+- **Events deleted from Discord.** An event's creator can delete it in Discord with RUIN Herald's `/event delete`; an officer's RUIN Scribe brings the deletion to the game, and that officer's Muster deletes the event for the org, but only if the creator's character posted it (needs RUIN Scribe 0.1.8).
+- **`/event` in game:** `/event link <code>`, `/event discord`, `/event sync` and `/event scribe`, the same words as the Discord commands; `/event` alone lists them. The `/muster` ones still work.
+
 ## 0.9.13
 
 - **Fixed: you could lose the Delete button on your own event.** An event you posted before RUIN knew your full name (saved as "Asterion" while you're now "Asterion Sumarr") no longer counted as yours. It does again, by your character or by either spelling of your name. The org admin and the Technical Officer can also delete any event, whatever their guild rank.

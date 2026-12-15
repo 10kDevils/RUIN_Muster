@@ -2,10 +2,10 @@
 -- The RUIN Platform's Scribe uploads Muster's events to the org's Discord,
 -- but it can only read what the game has saved, and WoW saves addon data
 -- only on a reload, logout or exit. For players who run a Scribe
--- (/muster scribe), a small movable button appears whenever the events,
+-- (/event scribe), a small movable button appears whenever the events,
 -- sign-ups or rosters held here differ from what was last saved; one click
 -- reloads the UI, which saves them for the Scribe. Addons can't reload by
--- themselves, so it always takes the click (or /muster sync).
+-- themselves, so it always takes the click (or /event sync).
 -- Kept in its own file so it needs nothing from Muster.lua beyond RUIN_MusterDB.
 local ADDON, ns = ...
 local R = RUIN_API
@@ -101,7 +101,7 @@ local function build()
     button = W.Button(frame, "Sync to Discord", 164, function() S.Sync() end)
     button:SetPoint("CENTER", 0, 0)
     button.tip = "Saves RUIN so your RUIN Scribe can post the latest events and sign-ups to the org's Discord. "
-        .. "Reloads your UI (a few seconds). Drag the edge to move it; /muster scribe turns it off."
+        .. "Reloads your UI (a few seconds). Drag the edge to move it; /event scribe turns it off."
     frame:Hide()
 end
 
@@ -134,7 +134,7 @@ function S.SetOn(on)
     s.on = on and true or nil
     if on then
         M:Print("Scribe mode on: a Sync to Discord button appears when events or sign-ups change, "
-            .. "so your RUIN Scribe can post them. /muster scribe again turns it off.")
+            .. "so your RUIN Scribe can post them. /event scribe again turns it off.")
     else
         M:Print("Scribe mode off.")
     end
@@ -162,7 +162,7 @@ end)
 
 ---------------------------------------------------------------------------
 -- Copy for Discord: no program needed. Every upcoming event goes into one
--- code; an officer pastes it into /muster sync in Discord and RUIN Herald
+-- code; an officer pastes it into /event sync in Discord and RUIN Herald
 -- updates the event posts. The code carries the whole list, so events
 -- deleted here disappear from Discord too.
 --   RUIN-DISCORD1:<base64 of LZW-compressed serialized payload>.<djb2 hash>
@@ -170,13 +170,13 @@ end)
 -- event   = { id, title, kind, at, t, by, gu, desc, size, weekly (1/0), need,
 --             rally zone, signups { [guid] = { name, class, role, t, reserve } },
 --             roster { [guid] = group }, rosterT, poster's character ID,
---             needDps { melee, ranged } }
+--             needDps { melee, ranged }, series, week }
 -- payload.l = link claims, payload.sn = events made in Discord this Muster added
 -- The RUIN Platform's Worker reads it (worker/src/code.js).
 ---------------------------------------------------------------------------
 local CODE_PREFIX = "RUIN-DISCORD1:"
 local PART_SIZE = 3900           -- Discord's paste boxes hold 4000 characters each
-local MAX_PARTS = 5              -- and /muster sync has five of them
+local MAX_PARTS = 5              -- and /event sync has five of them
 
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function b64(data)
@@ -284,7 +284,8 @@ function S.Payload()
                     ev.desc, tonumber(ev.size), ev.weekly and 1 or 0, type(ev.need) == "table" and ev.need or nil,
                     type(ev.rally) == "table" and ev.rally.zone or nil, signups,
                     type(ev.roster) == "table" and ev.roster or nil, tonumber(ev.rosterT), type(ev.bg) == "string" and ev.bg or nil,
-                    type(ev.needDps) == "table" and ev.needDps or nil }
+                    type(ev.needDps) == "table" and ev.needDps or nil,
+                    type(ev.series) == "string" and ev.series or nil, tonumber(ev.week) }
             end
         end
     end
@@ -327,9 +328,9 @@ function S.CopyForDiscord()
         local title = #parts > 1 and ("Copy for Discord (%d of %d)"):format(i, #parts) or "Copy for Discord"
         local hint
         if #parts == 1 then
-            hint = ("%d event%s. Ctrl+C, then in Discord type /muster sync and paste it in."):format(n, n == 1 and "" or "s")
+            hint = ("%d event%s. Ctrl+C, then in Discord type /event sync and paste it in."):format(n, n == 1 and "" or "s")
         else
-            hint = ("Ctrl+C, then paste into box %d of /muster sync in Discord.%s"):format(i,
+            hint = ("Ctrl+C, then paste into box %d of /event sync in Discord.%s"):format(i,
                 last and " Then submit." or " OK shows the next part.")
         end
         R:ShowText(title, hint, parts[i], function() if not last then show(i + 1) end end, true)
@@ -341,7 +342,7 @@ end
 function S.AttachToEvents(page, heading)
     local b = W.Button(page, "Copy for Discord", 124, function() S.CopyForDiscord() end)
     b:SetPoint("LEFT", heading, "RIGHT", 12, 0)
-    b.tip = "Copies every upcoming event into a code. In Discord, type /muster sync and paste it, "
+    b.tip = "Copies every upcoming event into a code. In Discord, type /event sync and paste it, "
         .. "and RUIN Herald updates the event posts. Nothing to install."
     return b
 end
@@ -350,7 +351,7 @@ end
 -- Signing up from Discord
 -- In Discord, members click Tank / Healer / DPS / Withdraw on RUIN Herald's
 -- event posts. First they link their Discord account to their character:
--- Herald gives a code, they type /muster link CODE here, and every RUIN
+-- Herald gives a code, they type /event link CODE here, and every RUIN
 -- client keeps the claim only if it really came from that character (the
 -- game vouches for who sent a message). Scribes and Copy for Discord carry
 -- the claims to Herald.
@@ -383,7 +384,7 @@ end
 function S.Link(code)
     code = tostring(code or ""):upper():gsub("[%s%-]", "")
     if not code:match("^[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]$") then
-        return M:Print("Type the 6-character code RUIN Herald gave you in Discord: /muster link K7P2QX")
+        return M:Print("Type the 6-character code RUIN Herald gave you in Discord (/event link there): /event link K7P2QX")
     end
     local p = R:GetPlayer()
     local t = GetServerTime()
@@ -506,6 +507,35 @@ function S.ApplyInboxEvents()
     return n
 end
 
+-- Events their creators deleted in Discord (/event delete), from the Scribe's
+-- inbox. RUIN Herald only lets the member delete events they made, and says
+-- which character that is (g, n); this deletes the event only if that
+-- character really posted it. Only an officer's Muster acts on them, since
+-- the org takes a deletion of someone else's event only from an officer.
+function S.ApplyInboxDeletes()
+    local list = type(RUIN_DiscordInbox) == "table" and RUIN_DiscordInbox.del
+    local dbm = db()
+    if type(list) ~= "table" or not dbm or type(dbm.events) ~= "table" then return 0 end
+    local me = R.GetPlayer and R:GetPlayer()
+    if not (me and me.name and officer(me.name)) then return 0 end
+    local n = 0
+    for _, d in ipairs(list) do
+        local ev = type(d) == "table" and type(d.e) == "string" and dbm.events[d.e]
+        if ev and not ev.practice and type(d.g) == "string" and type(d.n) == "string" then
+            local theirs
+            if type(ev.bg) == "string" and ev.bg ~= "" then theirs = ev.bg == d.g
+            else theirs = type(ev.by) == "string" and sameName(ev.by, d.n) end
+            if theirs then
+                dbm.events[d.e] = nil
+                M:Send("DELETE", { id = d.e }, "ORG")
+                n = n + 1
+            end
+        end
+    end
+    if n > 0 then changed() end
+    return n
+end
+
 local listening = false
 local starter = CreateFrame("Frame")
 starter:RegisterEvent("PLAYER_LOGIN")
@@ -522,6 +552,8 @@ starter:SetScript("OnEvent", function()
         if db() and type(db().events) == "table" and (not R.IsConnected or R:IsConnected()) then
             local e = S.ApplyInboxEvents()           -- events first: sign-ups may be for them
             if e > 0 then M:Print(("Added %d event%s made in Discord."):format(e, e == 1 and "" or "s")) end
+            local x = S.ApplyInboxDeletes()
+            if x > 0 then M:Print(("Deleted %d event%s their creators deleted in Discord."):format(x, x == 1 and "" or "s")) end
             local n = S.ApplyInbox()
             if n > 0 then M:Print(("Added %d sign-up%s from Discord."):format(n, n == 1 and "" or "s")) end
         elseif tries < 12 then
@@ -531,18 +563,43 @@ starter:SetScript("OnEvent", function()
     C_Timer.After(15, apply)
 end)
 
--- /muster scribe (on/off), /muster sync, /muster discord and /muster link, beside Muster's own commands
-local muster = SlashCmdList.RUINMUSTER
-SlashCmdList.RUINMUSTER = function(input)
+-- The Discord commands, in game: /event link, /event discord, /event sync,
+-- /event scribe and /event help, as in Discord (where they're /event too).
+-- /muster link, /muster discord, /muster sync and /muster scribe still work.
+local HELP = {
+    "|cffd4a017RUIN Muster and Discord|r",
+    "  /event link <code> - link your Discord account (get the code with /event link in Discord)",
+    "  /event discord - copy the upcoming events for /event sync in Discord",
+    "  /event sync - save now, for your RUIN Scribe (reloads your UI)",
+    "  /event scribe - the Sync to Discord button, for players who run a RUIN Scribe",
+    "  /muster - open RUIN Muster",
+    "  In Discord: /event create, image, delete, link, sync; /herald or /muster lists them",
+}
+function S.Help() for _, l in ipairs(HELP) do M:Print(l) end end
+
+local function discordCommand(input)
     local cmd = ((input or ""):match("^%s*(%S*)") or ""):lower()
     if cmd == "scribe" then
-        return S.SetOn(not S.IsOn())
+        S.SetOn(not S.IsOn())
     elseif cmd == "sync" then
-        return S.Sync()
+        S.Sync()
     elseif cmd == "discord" then
-        return S.CopyForDiscord()
+        S.CopyForDiscord()
     elseif cmd == "link" then
-        return S.Link((input or ""):match("^%s*%S+%s+(.-)%s*$"))
+        S.Link((input or ""):match("^%s*%S+%s+(.-)%s*$"))
+    else
+        return false
     end
+    return true
+end
+
+local muster = SlashCmdList.RUINMUSTER
+SlashCmdList.RUINMUSTER = function(input)
+    if discordCommand(input) then return end
     if muster then return muster(input) end
+end
+
+SLASH_RUINEVENT1 = "/event"
+SlashCmdList.RUINEVENT = function(input)
+    if not discordCommand(input) then S.Help() end
 end

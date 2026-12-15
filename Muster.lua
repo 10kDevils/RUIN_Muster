@@ -22,7 +22,7 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.13" })
+local M = R:RegisterModule("Muster", { version = "0.9.14" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
@@ -556,7 +556,7 @@ local function rollWeekly(now)
             local nid = (ev.series or ev.id) .. "w" .. week
             if not db.events[nid] then
                 local nxt = { id = nid, title = ev.title, kind = ev.kind, at = ev.at + WEEK, by = ev.by, bg = ev.bg, gu = ev.gu,
-                              signups = {}, t = GetServerTime(), desc = ev.desc, size = ev.size, need = ev.need,
+                              signups = {}, t = GetServerTime(), desc = ev.desc, size = ev.size, need = ev.need, needDps = ev.needDps,
                               weekly = true, series = ev.series or ev.id, week = week, practice = ev.practice,
                               rally = ev.rally }
                 db.events[nid] = nxt

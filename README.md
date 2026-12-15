@@ -20,9 +20,9 @@ Part of the **RUIN Gaming Companion App**. Requires **RUIN Core** (0.3.15 or lat
 - **Roster (officers):** *Auto-fill* spreads tanks and healers across groups of five and sends anyone past the size to the bench. Click a name to move it, then *Send roster*; members get an alert with their group.
 - **Soft reserves:** sign up, then shift-click an item (or type its name) on the Reserves page. Everyone sees who reserved what, and clashes are counted.
 - **Reminders:** an alert 15 minutes before an event you signed up for, with your group.
-- **Copy for Discord:** the button beside "Upcoming events" (or `/muster discord`) copies every upcoming event into a code. In Discord, type `/muster sync` and paste it, and RUIN Herald updates the event posts. Nothing to install.
-- **Sign up from Discord:** members with the Citizen role can use the Tank / Healer / DPS / Withdraw buttons on RUIN Herald's event posts, after linking once with `/muster link CODE` (Herald gives the code).
-- **Sync to Discord (officers running the RUIN Scribe):** `/muster scribe` turns on a small button that appears when events or sign-ups have changed since the game last saved. One click reloads your UI so the RUIN Scribe can post the changes to the org's Discord (`/muster sync` does the same).
+- **Copy for Discord:** the button beside "Upcoming events" (or `/event discord`) copies every upcoming event into a code. In Discord, type `/event sync` and paste it, and RUIN Herald updates the event posts. Nothing to install.
+- **Sign up from Discord:** members with the Citizen role can use the Tank / Healer / Melee / Ranged / Withdraw buttons on RUIN Herald's event posts, after linking once with `/event link CODE` (Herald's `/event link` gives the code). An event's creator can delete it from Discord with `/event delete`.
+- **Sync to Discord (officers running the RUIN Scribe):** `/event scribe` turns on a small button that appears when events or sign-ups have changed since the game last saved. One click reloads your UI so the RUIN Scribe can post the changes to the org's Discord (`/event sync` does the same). `/event` alone lists the Discord commands.
 - **Practice mode:** tick *Practice mode* on the Events page or type `/muster practice` to post and sign up alone; practice events stay on your screen.
 
 ## What it shares with RUIN
