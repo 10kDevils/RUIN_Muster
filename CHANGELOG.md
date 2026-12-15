@@ -4,6 +4,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## 0.9.13
 
+- **Fixed: you could lose the Delete button on your own event.** An event you posted before RUIN knew your full name (saved as "Asterion" while you're now "Asterion Sumarr") no longer counted as yours. It does again, by your character or by either spelling of your name. The org admin and the Technical Officer can also delete any event, whatever their guild rank.
 - **DPS is now Melee or Ranged.** Each event has Tank, Healer, Melee and Ranged sign-up buttons, and the New event form asks how many of each are needed (the size presets split damage evenly, a little in favor of ranged). Auto-fill, War Room squads, Plan > Readiness and reminders know both. Works alongside older versions: their DPS sign-ups are kept and shown as DPS, events still tell them the total damage needed, and events posted before the split show damage as one number.
 
 ## 0.9.12

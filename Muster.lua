@@ -183,12 +183,24 @@ end
 -- so it's theirs to manage whatever their guild rank.
 local function madeInDiscord(ev) return type(ev.id) == "string" and #ev.id == 16 and ev.id:match("^D%x+$") ~= nil end
 
+-- Posted by this character: by its GUID, or by name either way round (an
+-- event posted before RUIN knew the full name, "Asterion" for
+-- "Asterion Sumarr", is still yours).
+local function postedByMe(ev, me)
+    if me == nil then return false end
+    if type(ev.bg) == "string" and me.guid ~= nil and ev.bg == me.guid then return true end
+    return type(ev.by) == "string" and me.name ~= nil and sameName(ev.by, me.name)
+end
+
 local function canManage(ev)
     if not ev then return false end
     if R:IsOfficer() or practicing() or ev.practice then return true end
+    -- the org admin (and Technical Officer) manage every event, as members' RUIN accepts
     local me = R:GetPlayer()
-    return (canCreate() or madeInDiscord(ev)) and me ~= nil and ev.by == me.name
+    if me and me.name and moderator(me.name) then return true end
+    return (canCreate() or madeInDiscord(ev)) and postedByMe(ev, me)
 end
+M.CanManage = canManage
 
 -- Put an event on the in-game Guild Calendar too (needs a guild rank that
 -- may add guild events). Times there are realm time.
