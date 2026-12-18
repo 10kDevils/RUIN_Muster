@@ -2,6 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.15
+
+- **World PvP moved to RUIN Warfront.** Most Wanted, bounties (with their claims and witnesses), enemy-group and under-attack sightings, and the War Room now live in RUIN Warfront, with its new radar, Kill on Sight lists, PvP record and kill announcer. Your Most Wanted history, bounties, claims and sighting settings move over the first time Warfront loads. Muster has four tabs: Events, Plan (Groups and Readiness), Loot and Sightings (world bosses, rares, buffs and anything else).
+- Rally points still turn CONTESTED when an enemy sighting comes in nearby; Warfront's sightings (and calls for help) do that now.
+- Squad plans stay with their events: Muster keeps them, and the reminder still names your squad and leader, with or without Warfront.
+- `/muster bounty`, `claim`, `confirm`, `wanted`, `war` and `/muster spot enemy|attack` go to Warfront (and say so when it isn't installed). The key bindings for claiming a bounty, reporting enemies and calling for help moved to Warfront.
+
 ## 0.9.14
 
 - Weekly events keep their melee and ranged counts when the next week is posted (they were left out).

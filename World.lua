@@ -1,10 +1,10 @@
 -- RUIN Muster: World sightings (formerly the RUIN Intel addon)
--- See something, say something: one button reports what you see and where,
--- and every RUIN member gets an alert, an entry in the Sightings feed and a
--- pin on the world map and minimap that fades as the report ages. "Under
--- attack" calls for help with your position. Enemy sightings near a rally
--- point mark it contested (see Muster.lua). Boss, rare and enemy sightings
--- have a "Find group" button that starts a Finder listing. World boss and
+-- One button reports a world boss, a rare, a buff drop or anything else you
+-- see, and where: every RUIN member gets an alert, an entry in the Sightings
+-- feed and a pin on the world map and minimap that fades as the report ages.
+-- Boss and rare sightings have a "Find group" button that starts a Finder
+-- listing. Enemy sightings and "Under attack" moved to RUIN Warfront in
+-- 0.9.15 (they contest rally points through M:ContestRallies). World boss and
 -- buff timers moved to RUIN Finder (Finder > Timers) in Muster 0.4.1.
 local ADDON, ns = ...
 local R = RUIN_API
@@ -16,10 +16,6 @@ local World = {}
 ns.World = World
 
 local KINDS = {
-    { key = "enemy",  label = "Enemy group",   color = "|cffff4040", rgb = { 1, 0.25, 0.25 }, sound = true,
-      icon = "Interface\\Icons\\Ability_DualWield",                find = { "PvP", "Enemy group", 1, 1, 3 } },
-    { key = "attack", label = "Under attack!", color = "|cffff2020", rgb = { 1, 0.1, 0.1 }, sound = true,
-      icon = "Interface\\Icons\\Ability_Warrior_BattleShout",      find = { "PvP", "Under attack", 0, 1, 4 } },
     { key = "boss",   label = "World boss",    color = "|cffff8000", rgb = { 1, 0.5, 0 }, sound = true,
       icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01",          find = { "Raid", "World boss", 4, 8, 28 } },
     { key = "rare",   label = "Rare",          color = "|cffa335ee", rgb = { 0.64, 0.21, 0.93 }, sound = false,
@@ -35,14 +31,13 @@ World.KINDS, World.KIND = KINDS, KIND
 
 local EXPIRE = 30 * 60
 local REPORT_COOLDOWN = 10
-local ATTACK_COOLDOWN = 60
 local PIN_OWNER = "MusterWorld"
-local DEFAULTS = { alerts = { enemy = true, attack = true, boss = true, rare = true, buff = true, other = true },
+local DEFAULTS = { alerts = { boss = true, rare = true, buff = true, other = true },
                    pins = true, timers = {} }
 
 local M, db
 local feed = {}         -- newest first
-local lastReport, lastAttack = -999, -999
+local lastReport = -999
 local ui = {}
 local refresh = function() end
 
@@ -59,13 +54,10 @@ end
 -- Sightings
 ---------------------------------------------------------------------------
 function World.Report(kind, text)
+    if kind == "enemy" or kind == "attack" then return M.ToWarfront("spot " .. kind .. " " .. (text or "")) end
     if not KIND[kind] then kind = "other" end
-    if kind == "attack" and GetTime() - lastAttack < ATTACK_COOLDOWN then
-        return M:Print("You already called for help in the last minute.")
-    end
     if GetTime() - lastReport < REPORT_COOLDOWN then return M:Print("Wait a few seconds between reports.") end
     lastReport = GetTime()
-    if kind == "attack" then lastAttack = GetTime() end
     local w, map, x, y = where()
     local d = { k = kind, x = (text or ""):sub(1, 80), w = w, t = GetServerTime() }
     if map then d.m, d.px, d.py = map, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) end
@@ -95,7 +87,7 @@ end
 function World.AddSpot(d, sender, mine)
     if type(d) ~= "table" then return end
     local k = KIND[d.k]
-    if not k or type(d.w) ~= "string" then return end
+    if not k or type(d.w) ~= "string" then return end       -- enemy and attack ones are RUIN Warfront's
     local e = { kind = d.k, text = type(d.x) == "string" and d.x:sub(1, 80) or "", where = d.w:sub(1, 80), by = sender,
                 t = (R.SaneTime and R:SaneTime(d.t)) or GetServerTime() }
     if type(d.m) == "number" and tonumber(d.px) and tonumber(d.py) then
@@ -106,17 +98,12 @@ function World.AddSpot(d, sender, mine)
     pinFor(e)
     if not mine and db.world.alerts[d.k] then
         local extra = (e.text ~= "") and (": " .. e.text) or ""
-        if d.k == "attack" then
-            M:Toast(("%sUNDER ATTACK:|r %s at %s%s"):format(k.color, W.ClassName(sender), d.w, extra), { sound = true })
-        else
-            M:Toast(("%s%s|r%s at %s (%s)"):format(k.color, k.label, extra, d.w, W.ClassName(sender)), { sound = k.sound })
-        end
+        M:Toast(("%s%s|r%s at %s (%s)"):format(k.color, k.label, extra, d.w, W.ClassName(sender)), { sound = k.sound })
     elseif mine then
         M:Print("Reported " .. k.label .. " at " .. d.w .. ".")
     end
     local sp = { kind = e.kind, text = e.text, where = e.where, by = sender, t = e.t,
                  map = e.map, x = e.x, y = e.y, mine = mine }
-    if M.OnSighting then M.OnSighting(sp) end      -- rally points react to enemy sightings
     M:Publish("SPOT", sp)
     refresh()
 end
@@ -159,13 +146,15 @@ function World.BuildSightings(page)
 
     local prev
     for i, k in ipairs(KINDS) do
-        local b = W.Button(card, "|T" .. k.icon .. ":16:16|t " .. k.label, i == 2 and 122 or 106, function()
+        local b = W.Button(card, "|T" .. k.icon .. ":16:16|t " .. k.label, 112, function()
             World.Report(k.key, note:GetText())
             note:SetText("")
         end)
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 3, 0) else b:SetPoint("TOPLEFT", 8, -54) end
         prev = b
     end
+    local wf = W.Label(card, C.dim .. "Enemies and calls for help: Warfront > Sightings.|r", "GameFontHighlightSmall")
+    wf:SetPoint("LEFT", prev, "RIGHT", 10, 0)
 
     local h3 = W.Header(page, "Sightings in the last 30 minutes")
     h3:SetPoint("TOPLEFT", 0, -98)
@@ -268,12 +257,7 @@ function World.Init(module, mdb, refreshFn)
     C_Timer.NewTicker(30, function() refreshPins(); refresh() end)
 end
 
-function RUIN_Muster_ReportEnemy() World.Report("enemy", "") end
-function RUIN_Muster_UnderAttack() World.Report("attack", "") end
-BINDING_NAME_RUIN_MUSTER_ENEMY = "Muster: report enemy group here"
-BINDING_NAME_RUIN_MUSTER_ATTACK = "Muster: I'm under attack"
-
--- /muster spot enemy|attack|boss|rare|buff|other [detail]   (also /intel ...)
+-- /muster spot boss|rare|buff|other [detail]   (also /intel ...); enemy and attack go to RUIN Warfront
 -- Timers (world bosses and buffs) moved to RUIN Finder in 0.4.1.
 function World.Slash(msg)
     local cmd, rest = (msg or ""):match("^(%S*)%s*(.*)$")
@@ -281,7 +265,7 @@ function World.Slash(msg)
     if cmd == "timer" or cmd == "timers" then
         if SlashCmdList.RUINFINDER then SlashCmdList.RUINFINDER("timer " .. rest)
         else M:Print("Timers moved to RUIN Finder (Finder > Timers).") end
-    elseif KIND[cmd] then
+    elseif KIND[cmd] or cmd == "enemy" or cmd == "attack" then
         World.Report(cmd, rest)
     elseif cmd ~= "" then
         World.Report("other", msg)
