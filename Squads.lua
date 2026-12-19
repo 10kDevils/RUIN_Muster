@@ -1,8 +1,7 @@
 -- RUIN Muster: an event's War Room plan
--- RUIN Warfront's War Room splits an event's sign-ups into squads, each with
--- a leader and an objective, and keeps the after-action report. The plan
--- travels with the event (ev.squads, ev.aar), so Muster keeps it tidy, and
--- its reminder names your squad and leader, with or without Warfront.
+-- Squads planned on an event by older versions (the War Room) travel with it
+-- (ev.squads, ev.aar): Muster keeps them tidy, and its reminder names your
+-- squad and leader.
 local ADDON, ns = ...
 local R = RUIN_API
 if not R or (R.apiLevel or 1) < 8 then return end

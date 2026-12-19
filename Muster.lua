@@ -8,8 +8,8 @@
 --
 -- Events can have a rally point (an event's meeting place, pinned on the map
 -- and marked contested when RUIN Warfront hears of enemies nearby), keep loot
--- notes (Loot.lua) and carry a War Room plan (squads and an after-action
--- report, made in RUIN Warfront; Squads.lua keeps it with the event).
+-- notes (Loot.lua). Squads planned on an event in older versions stay with it
+-- (Squads.lua), and the reminder still names your squad.
 -- Since 0.9.15 world PvP (Most Wanted, bounties, enemy sightings, the War
 -- Room) lives in RUIN Warfront; Muster keeps world boss, rare and buff sightings.
 local ADDON, ns = ...
@@ -933,7 +933,7 @@ local function layoutEvents()
     ui.list.frame:SetPoint("BOTTOMRIGHT", ui.eventsPage, "BOTTOMRIGHT", -24, 22)
 end
 
--- Events the Roster, Reserves, War Room and Loot pages can show: upcoming,
+-- Events the Roster, Reserves and Loot pages can show: upcoming,
 -- and those that started in the last hours (loot notes and reports come after).
 local function pickable()
     local items, now = {}, GetServerTime()
@@ -944,7 +944,7 @@ local function pickable()
     return items
 end
 
--- Pick which event the Roster, Reserves, War Room and Loot pages show.
+-- Pick which event the Roster, Reserves and Loot pages show.
 local function pickedEvent()
     local items = pickable()
     if #items == 0 then return nil, items end
@@ -1123,7 +1123,7 @@ local function refreshReserves()
     ui.srList:SetItems(items)
 end
 
--- For Loot, Attendance and Raids, and RUIN Warfront's War Room (M.Internals).
+-- For Loot, Attendance and Raids (M.Internals for other addons).
 local internals = {
     db = function() return db end,
     canManage = function(ev) return canManage(ev) end,
@@ -1137,7 +1137,7 @@ M.Internals = internals
 
 -- Four tabs: Events (post and sign up), Plan (the picked event's raid groups
 -- and readiness), Loot (soft reserves, drops, wishlist, attendance) and
--- Sightings (world bosses, rares, buffs). The War Room is RUIN Warfront's.
+-- Sightings (world bosses, rares, buffs).
 local TABS = { "Events", "Plan", "Loot", "Sightings" }
 local SUBS = { Plan = { "Groups", "Readiness" }, Loot = { "Reserves", "Drops", "Wishlist", "Attendance" } }
 local function tabIndex(name) for i, n in ipairs(TABS) do if n == name then return i end end end
@@ -1193,13 +1193,13 @@ local function buildPage(panel)
 end
 
 -- "Events", "Plan", "Groups", "Readiness", "Loot", "Reserves", "Drops", "Wishlist", "Attendance", "Sightings".
--- What moved to RUIN Warfront ("Wanted", "Most Wanted", "Bounties", "Squads", "War Room") opens there.
-local MOVED = { Wanted = "Most Wanted", ["Most Wanted"] = "Most Wanted", Bounties = "Bounties", Squads = "War Room", ["War Room"] = "War Room" }
+-- What moved to RUIN Warfront ("Wanted", "Most Wanted", "Slayers", "Recent", "Bounties") opens there.
+local MOVED = { Wanted = "Most Wanted", ["Most Wanted"] = "Most Wanted", Slayers = "Slayers", Recent = "Recent", Bounties = "Bounties" }
 function M:SelectSubTab(name)
     if MOVED[name] then
         local wf = R:GetModule("Warfront")
         if wf and wf.Open then return wf:Open(MOVED[name]) end
-        return self:Print("Most Wanted, bounties and the War Room moved to RUIN Warfront. Install RUIN Warfront to use them.")
+        return self:Print("Most Wanted and bounties moved to RUIN Warfront. Install RUIN Warfront to use them.")
     end
     if not ui.tabs then return end
     local i = tabIndex(name)
@@ -1248,10 +1248,10 @@ function RUIN_Muster_Open() M:OpenTab() end
 BINDING_HEADER_RUIN_MUSTER = "RUIN Muster"
 BINDING_NAME_RUIN_MUSTER_OPEN = "Open Muster"
 
--- What moved to RUIN Warfront: /muster bounty|claim|confirm|wanted|war go there.
+-- What moved to RUIN Warfront: /muster bounty|claim|confirm|wanted go there.
 local function toWarfront(cmd)
     if SlashCmdList.RUINWARFRONT then return SlashCmdList.RUINWARFRONT(cmd) end
-    M:Print("Most Wanted, bounties, enemy sightings and the War Room moved to RUIN Warfront. Install RUIN Warfront to use them.")
+    M:Print("Most Wanted, bounties and enemy sightings moved to RUIN Warfront. Install RUIN Warfront to use them.")
 end
 M.ToWarfront = toWarfront
 
@@ -1265,7 +1265,7 @@ SlashCmdList.RUINMUSTER = function(input)
         M:SetPractice(not db.practice)
     elseif cmd == "rally" then
         M:Rally(rest)
-    elseif cmd == "bounty" or cmd == "claim" or cmd == "confirm" or cmd == "wanted" or cmd == "war" or cmd == "warroom" then
+    elseif cmd == "bounty" or cmd == "claim" or cmd == "confirm" or cmd == "wanted" then
         toWarfront(input)
     elseif cmd == "spot" then
         ns.World.Slash(rest)
