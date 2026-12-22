@@ -34,7 +34,7 @@ end
 -- who is in your group now: { lowercased short name = name }
 local function groupNow()
     local out = {}
-    local me = UnitName and UnitName("player")
+    local me = R:GetPlayer().name
     if me then out[me:lower()] = me end
     if IsInRaid and IsInRaid() and GetRaidRosterInfo then
         for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
@@ -88,7 +88,7 @@ local function onAttend(_, d, sender)
     if type(d) ~= "table" or type(d.id) ~= "string" or type(d.n) ~= "table" then return end
     local ev = MC.db().events[d.id]
     -- from the event's author or an officer only
-    local ok = (ev and short(ev.by):lower() == short(sender):lower()) or (R.IsOfficerName and R:IsOfficerName(sender))
+    local ok = (ev and R:SameName(ev.by, sender)) or (R.IsOfficerName and R:IsOfficerName(sender))
     if not ok then return end
     local names = {}
     for i = 1, math.min(#d.n, 80) do

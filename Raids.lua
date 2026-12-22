@@ -295,7 +295,8 @@ function RD.BuildWishlist(page)
             row.a:SetText(C.gold .. e.boss .. "|r"); row.b:SetText("")
             return
         end
-        local name, link = GetItemInfo and GetItemInfo(e.id)
+        local name, link
+        if GetItemInfo then name, link = GetItemInfo(e.id) end
         row.a:SetText("   " .. (link or name or ("item " .. e.id)))
         local wl = codexWL()
         local parts = {}

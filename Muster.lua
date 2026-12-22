@@ -21,7 +21,7 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.15" })
+local M = R:RegisterModule("Muster", { version = "0.9.16" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
@@ -287,10 +287,62 @@ function M:Create(title, whenText_, opts)
     return ev
 end
 
+-- What was deleted, until it would have ended anyway. Every officer shares the
+-- events they hold when someone connects, so one who was offline for the
+-- deletion used to bring the event back for the whole org.
+local function deleted()
+    db.deleted = type(db.deleted) == "table" and db.deleted or {}
+    for id, d in pairs(db.deleted) do if type(d) ~= "table" or (d.u or 0) < GetServerTime() then db.deleted[id] = nil end end
+    return db.deleted
+end
+-- Is this event (by its id and its author) one that was deleted? The author
+-- counts: anyone could post an event under someone else's id and delete it,
+-- and the real one mustn't go with it. An officer's word covers any author.
+local function wasDeleted(id, by)
+    local d = deleted()[id]
+    return d ~= nil and (d.by == nil or sameName(d.by, by))
+end
+local function noteDeleted(id, ev)
+    local at = ev and tonumber(ev.at) or 0
+    deleted()[id] = { u = math.max(at + KEEP_AFTER, GetServerTime() + 30 * 86400), by = ev and ev.by or nil }
+end
+M.NoteDeleted = noteDeleted
+local telling = {}            -- events an officer is about to say again are deleted
+
+-- Withdrawn sign-ups, { [guid] = when } on the event: an older copy of the
+-- event from another member doesn't put them back.
+local function withdrawn(ev, g, t)
+    return type(ev.out) == "table" and (tonumber(ev.out[g]) or 0) > (t or 0)
+end
+local function mergeOut(ev, out)
+    if type(out) ~= "table" then return end
+    ev.out = type(ev.out) == "table" and ev.out or {}
+    local n = 0
+    for g, t in pairs(out) do
+        n = n + 1
+        t = sane(t)
+        if n <= 200 and type(g) == "string" and #g <= 40 and t and t > (tonumber(ev.out[g]) or 0) then ev.out[g] = t end
+    end
+    for g, s in pairs(ev.signups or {}) do
+        if type(s) == "table" and withdrawn(ev, g, s.t) then ev.signups[g] = nil end
+    end
+end
+function M.SetSignup(ev, g, s, t)
+    if s then
+        ev.signups[g] = s
+        if type(ev.out) == "table" then ev.out[g] = nil end
+    else
+        ev.signups[g] = nil
+        ev.out = type(ev.out) == "table" and ev.out or {}
+        ev.out[g] = t or GetServerTime()
+    end
+end
+
 function M:Delete(id)
     local ev = db.events[id]
     if not ev or not canManage(ev) then return end
     db.events[id] = nil
+    noteDeleted(id, ev)
     if not ev.practice then self:Send("DELETE", { id = id }, "ORG") end
     changed()
 end
@@ -312,7 +364,7 @@ function M:SignUp(id, role)
     local p = R:GetPlayer()
     local old = ev.signups[p.guid]
     local s = { n = p.name, gu = p.guild, c = p.class, role = role, t = GetServerTime(), sr = old and old.sr }
-    ev.signups[p.guid] = role and s or nil
+    M.SetSignup(ev, p.guid, role and s or nil, s.t)
     if not ev.practice then self:Send("SIGN", { id = id, g = p.guid, s = s }, "ORG") end
     changed()
 end
@@ -334,6 +386,18 @@ end
 
 function M:OnEvent(ev, sender)
     if not validEvent(ev) then return end
+    if wasDeleted(ev.id, ev.by) then
+        -- the sender missed the deletion: one officer tells them
+        local me = R:GetPlayer().name
+        if (R:IsOfficer() or (me and moderator(me))) and mayChange(ev, sender) and not telling[ev.id] then
+            local id = ev.id
+            telling[id] = true
+            C_Timer.After(2 + math.random() * 8, function()
+                if telling[id] then telling[id] = nil; self:Send("DELETE", { id = id }, "ORG") end
+            end)
+        end
+        return
+    end
     local cur = db.events[ev.id]
     -- the author or a moderator; nobody takes over someone else's event
     if cur and not cur.practice then
@@ -355,6 +419,10 @@ function M:OnEvent(ev, sender)
     if ev.at > GetServerTime() + MAX_AHEAD or ev.at < 0 then return end
     if ev.rosterT ~= nil then ev.rosterT = sane(ev.rosterT) end
     if type(ev.signups) ~= "table" then ev.signups = {} end
+    local out = ev.out
+    ev.out = nil
+    if cur then mergeOut(ev, cur.out); mergeOut(cur, out) end
+    mergeOut(ev, out)
     if type(ev.roster) ~= "table" then ev.roster = nil end
     ev.rally = cleanRally(ev.rally)
     -- a pin on everyone's map: only from a moderator, or a guildmate whose
@@ -403,14 +471,21 @@ function M:OnSign(d, sender)
     if not d.s.t then return end
     if d.s.role ~= nil and not VALID_ROLE[d.s.role] then return end
     if cur and (cur.t or 0) > (d.s.t or 0) then return end
-    ev.signups[d.g] = d.s.role and d.s or nil
+    if d.s.role and withdrawn(ev, d.g, d.s.t) then return end
+    M.SetSignup(ev, d.g, d.s.role and d.s or nil, d.s.t)
     changed()
 end
 
 function M:OnDelete(d, sender)
-    if type(d.id) == "string" and db.events[d.id] and mayChange(db.events[d.id], sender) then
+    if type(d.id) ~= "string" or #d.id > 48 then return end
+    telling[d.id] = nil                          -- someone else said so
+    local ev = db.events[d.id]
+    if ev and mayChange(ev, sender) then
+        noteDeleted(d.id, ev)
         db.events[d.id] = nil
         changed()
+    elseif not ev and moderator(sender) then
+        noteDeleted(d.id)                        -- we never had it: don't take it from someone who missed this
     end
 end
 
@@ -537,7 +612,7 @@ local function rollWeekly(now)
         if ev.weekly and ev.at <= now and canManage(ev) and (ev.practice or not practicing() or R:IsOfficer()) then
             local week = (ev.week or 0) + 1
             local nid = (ev.series or ev.id) .. "w" .. week
-            if not db.events[nid] then
+            if not db.events[nid] and not wasDeleted(nid, ev.by) then
                 local nxt = { id = nid, title = ev.title, kind = ev.kind, at = ev.at + WEEK, by = ev.by, bg = ev.bg, gu = ev.gu,
                               signups = {}, t = GetServerTime(), desc = ev.desc, size = ev.size, need = ev.need, needDps = ev.needDps,
                               weekly = true, series = ev.series or ev.id, week = week, practice = ev.practice,
@@ -600,7 +675,7 @@ function M:Rally(title)
     title = R.Util.Trim(title or "")
     if title == "" then title = "Rally: " .. (pos.zone ~= "" and pos.zone or "here") end
     return self:Create(title, date("%Y-%m-%d %H:%M", time()), { kind = "PvP", rally = pos,
-        desc = "Rally point set by " .. tostring(UnitName("player")) .. "." })
+        desc = "Rally point set by " .. tostring(R:GetPlayer().name) .. "." })
 end
 
 ---------------------------------------------------------------------------

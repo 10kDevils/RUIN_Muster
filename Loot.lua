@@ -319,14 +319,16 @@ function Loot.Share()
     C_Timer.After(5 + math.random() * 10, function()
         sharePending = false
         if lastHeard >= asked then return end
-        local n = 0
+        local list = {}
         local me, officer = R:GetPlayer().name, R:IsOfficer()
         for _, note in pairs(store().notes) do
             -- only notes others will accept from you
             local ev = note.ev and MC.db().events[note.ev]
             local mine = ev and R.SameName and R:SameName(ev.by, me)
-            if (officer or mine) and now() - note.t <= 14 * 86400 and n < 80 then n = n + 1; M:Send("LNOTE", note, "ORG", nil, R.PRIORITY.BULK) end
+            if (officer or mine) and now() - note.t <= 14 * 86400 then list[#list + 1] = note end
         end
+        table.sort(list, function(a, b) return a.t > b.t end)        -- the newest, when there are many
+        for i = 1, math.min(80, #list) do M:Send("LNOTE", list[i], "ORG", nil, R.PRIORITY.BULK) end
     end)
 end
 

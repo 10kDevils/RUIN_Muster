@@ -62,7 +62,7 @@ function World.Report(kind, text)
     local d = { k = kind, x = (text or ""):sub(1, 80), w = w, t = GetServerTime() }
     if map then d.m, d.px, d.py = map, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5) end
     M:Send("SPOT", d, "ORG", nil, R.PRIORITY.ALERT)
-    World.AddSpot(d, UnitName("player"), true)
+    World.AddSpot(d, R:GetPlayer().name, true)
 end
 
 local function spotId(e) return tostring(e.by) .. ":" .. tostring(e.t) end
@@ -94,7 +94,7 @@ function World.AddSpot(d, sender, mine)
         e.map, e.x, e.y = d.m, tonumber(d.px) / 10000, tonumber(d.py) / 10000
     end
     table.insert(feed, 1, e)
-    while #feed > 100 do table.remove(feed) end
+    while #feed > 100 do R.Map:RemovePin(PIN_OWNER, spotId(table.remove(feed))) end
     pinFor(e)
     if not mine and db.world.alerts[d.k] then
         local extra = (e.text ~= "") and (": " .. e.text) or ""
@@ -109,6 +109,13 @@ function World.AddSpot(d, sender, mine)
 end
 
 local function refreshPins()
+    -- what has expired leaves the list, and the map
+    for i = #feed, 1, -1 do
+        if GetServerTime() - feed[i].t > EXPIRE then
+            R.Map:RemovePin(PIN_OWNER, spotId(feed[i]))
+            table.remove(feed, i)
+        end
+    end
     if not db.world.pins then R.Map:ClearPins(PIN_OWNER); return end
     for _, e in ipairs(feed) do pinFor(e) end
 end

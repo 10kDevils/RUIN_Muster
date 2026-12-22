@@ -407,10 +407,11 @@ end
 local function applySignup(ev, g, s)
     local cur = ev.signups[g]
     if cur and (cur.t or 0) >= (s.t or 0) then return false end
+    if s.role and type(ev.out) == "table" and (tonumber(ev.out[g]) or 0) >= (s.t or 0) then return false end   -- withdrawn since
     if s.role then
-        ev.signups[g] = { n = s.n, gu = s.gu, c = s.c, role = s.role, t = s.t, sr = cur and cur.sr, d = 1 }
+        M.SetSignup(ev, g, { n = s.n, gu = s.gu, c = s.c, role = s.role, t = s.t, sr = cur and cur.sr, d = 1 })
     elseif cur then
-        ev.signups[g] = nil
+        M.SetSignup(ev, g, nil, s.t)
     else
         return false
     end
@@ -527,6 +528,7 @@ function S.ApplyInboxDeletes()
             else theirs = type(ev.by) == "string" and sameName(ev.by, d.n) end
             if theirs then
                 dbm.events[d.e] = nil
+                M.NoteDeleted(d.e, ev)
                 M:Send("DELETE", { id = d.e }, "ORG")
                 n = n + 1
             end

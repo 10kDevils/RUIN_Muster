@@ -2,6 +2,12 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.16
+
+- **Deleted events stay deleted.** An officer who was offline when an event was deleted brought it back for the whole org at their next login. Muster remembers what was deleted, and tells whoever still has it.
+- **Withdrawn sign-ups stay withdrawn.** An older copy of an event from another member put you back on the list.
+- Attendance counts you by your full name on WoW Forever, and the raid wishlist shows items as links in their quality color.
+
 ## 0.9.15
 
 - **World PvP moved to RUIN Warfront.** Most Wanted, bounties (with their claims and witnesses) and enemy-group and under-attack sightings now live in RUIN Warfront, with its new radar, Kill on Sight lists, PvP record and kill announcer. Your Most Wanted history, bounties, claims and sighting settings move over the first time Warfront loads. Muster has four tabs: Events, Plan (Groups and Readiness), Loot and Sightings (world bosses, rares, buffs and anything else).
