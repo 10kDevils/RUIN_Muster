@@ -779,13 +779,11 @@ local function upcoming()
     return items
 end
 
-local function needText(ev)
+-- What an event counts, in order: { { role, signed up, wanted or nil } }
+local function roleCounts(ev)
     local n, need = counts(ev), needOf(ev)
     local out = {}
-    local function add(role, have, want)
-        local col = (want and want > 0 and have >= want) and C.good or C.white
-        out[#out + 1] = W.RoleIcon(role) .. col .. ((want and want > 0) and (have .. "/" .. want) or tostring(have)) .. "|r"
-    end
+    local function add(role, have, want) out[#out + 1] = { role = role, have = have, want = (want and want > 0) and want or nil } end
     add("T", n.T, need and need.T)
     add("H", n.H, need and need.H)
     if need and not need.M and need.D > 0 then
@@ -795,6 +793,16 @@ local function needText(ev)
         add("R", n.R, need and need.R)
         if n.D > 0 then add("D", n.D) end         -- signed up as DPS on an older version
     end
+    return out
+end
+
+local function countText(c)
+    return ((c.want and c.have >= c.want) and C.good or C.white) .. (c.want and (c.have .. "/" .. c.want) or tostring(c.have)) .. "|r"
+end
+
+local function needText(ev)
+    local out = {}
+    for i, c in ipairs(roleCounts(ev)) do out[i] = W.RoleIcon(c.role) .. countText(c) end
     return table.concat(out, " ")
 end
 
@@ -812,6 +820,10 @@ local function eventTooltip(ev)
         end
         tip:AddLine("Posted by " .. tostring(ev.by) .. (ev.gu and (", " .. ev.gu) or ""), 0.6, 0.6, 0.6)
         local list = sortedSignups(ev)
+        tip:AddLine(" ")
+        for _, c in ipairs(roleCounts(ev)) do
+            tip:AddLine(W.RoleIcon(c.role) .. " " .. ROLE_NAMES[c.role] .. "  " .. countText(c), 0.8, 0.8, 0.8)
+        end
         if #list > 0 then tip:AddLine(" ") end
         for _, e in ipairs(list) do
             local g = ev.roster and ev.roster[e.g]
@@ -927,61 +939,61 @@ local function buildEvents(page)
     post:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
     ui.postBtn, ui.titleBox = post, title
 
-    ui.list = W.List(page, 30, function(row)
-        -- the rally part (CONTESTED, zone and distance) has its own text just
-        -- left of the buttons, so a long title gets cut off instead of it
-        row.rally = W.Label(row, "")
-        row.rally:SetPoint("RIGHT", row, "RIGHT", -240, 0)
-        row.rally:SetWordWrap(false)
+    -- Two lines an event: when, title and how many signed up for each role;
+    -- under it the sign-up buttons, your own sign-up and the rally point.
+    ui.list = W.List(page, 56, function(row)
+        row.need = W.Label(row, "")
+        row.need:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -7)
+        row.need:SetWordWrap(false)
         row.text = W.Label(row, "")
-        row.text:SetPoint("LEFT", 4, 0)
-        row.text:SetPoint("RIGHT", row.rally, "LEFT", -2, 0)
+        row.text:SetPoint("TOPLEFT", 6, -7)
+        row.text:SetPoint("RIGHT", row.need, "LEFT", -10, 0)
         row.text:SetWordWrap(false)
-        row.del = W.Button(row, "Delete", 62)
-        row.del:SetPoint("RIGHT", 0, 0)
-        row.no = W.Button(row, "Leave", 62)   -- room for the whole word
-        row.no:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
-        local prevBtn = row.no
-        for _, role in ipairs({ "R", "M", "H", "T" }) do
+        local prevBtn
+        for _, role in ipairs({ "T", "H", "M", "R" }) do
             local key = role:lower()
             row[key] = W.Button(row, W.RoleIcon(role, 16), 34)
-            row[key]:SetPoint("RIGHT", prevBtn, "LEFT", -2, 0)
+            if prevBtn then row[key]:SetPoint("LEFT", prevBtn, "RIGHT", 2, 0) else row[key]:SetPoint("BOTTOMLEFT", 6, 5) end
             row[key]:HookScript("OnEnter", function(self)
                 if not GameTooltip then return end
                 W.TipOwner(self)
                 GameTooltip:AddLine("Sign up as " .. ROLE_NAMES[role], 1, 1, 1)
+                for _, c in ipairs(row.ev and roleCounts(row.ev) or {}) do
+                    if c.role == role then GameTooltip:AddLine("Signed up: " .. countText(c), 0.8, 0.8, 0.8)
+                    elseif c.role == "D" and c.want and (role == "M" or role == "R") then GameTooltip:AddLine("Damage signed up: " .. countText(c), 0.8, 0.8, 0.8) end
+                end
                 GameTooltip:Show()
             end)
             row[key]:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
             prevBtn = row[key]
         end
+        row.no = W.Button(row, "Leave", 62)   -- room for the whole word
+        row.no:SetPoint("LEFT", prevBtn, "RIGHT", 4, 0)
+        row.del = W.Button(row, "Delete", 62)
+        row.del:SetPoint("BOTTOMRIGHT", -4, 5)
+        row.status = W.Label(row, "")
+        row.status:SetWordWrap(false)
     end, function(row, ev)
+        row.ev = ev
         local mine = ev.signups[R:GetPlayerGUID() or ""]
-        local status = mine and (C.good .. "  you: " .. ROLE_NAMES[mine.role] .. myGroupText(ev) .. "|r") or ""
         local rep = (ev.weekly or ev.series) and (C.dim .. " (weekly)|r") or ""
         local prac = ev.practice and (C.dim .. " [practice]|r") or ""
-        row.text:SetText(("%s%s|r  %s%s%s  %s%s"):format(C.gold, whenText(ev.at), ev.title, rep, prac, needText(ev), status))
-        row.rally:SetText(rallyText(ev))
+        row.need:SetText(needText(ev))
+        row.text:SetText(("%s%s|r  %s%s%s"):format(C.gold, whenText(ev.at), ev.title, rep, prac))
+        local status, rally = mine and (C.good .. "You: " .. ROLE_NAMES[mine.role] .. myGroupText(ev) .. "|r") or "", rallyText(ev) or ""
+        row.status:SetText(status .. ((status ~= "" and rally ~= "") and "   " or "") .. rally)
         row.tip = eventTooltip(ev)
         row.t:SetScript("OnClick", function() M:SignUp(ev.id, "T") end)
         row.h:SetScript("OnClick", function() M:SignUp(ev.id, "H") end)
         row.m:SetScript("OnClick", function() M:SignUp(ev.id, "M") end)
         row.r:SetScript("OnClick", function() M:SignUp(ev.id, "R") end)
         row.no:SetScript("OnClick", function() M:SignUp(ev.id, nil) end)
-        -- line the buttons up from the right, without gaps for hidden ones
-        local right = nil
-        for _, b in ipairs({ row.del, row.no, row.r, row.m, row.h, row.t }) do
-            local show = (b ~= row.del or canManage(ev)) and (b ~= row.no or mine ~= nil)
-            b:SetShown(show)
-            if show then
-                b:ClearAllPoints()
-                if right then b:SetPoint("RIGHT", right, "LEFT", b == row.no and -4 or -2, 0) else b:SetPoint("RIGHT", row, "RIGHT", 0, 0) end
-                right = b
-            end
-        end
-        row.rally:ClearAllPoints()
-        row.rally:SetPoint("RIGHT", right, "LEFT", -6, 0)
         row.del:SetScript("OnClick", function() M:Delete(ev.id) end)
+        row.no:SetShown(mine ~= nil)
+        row.del:SetShown(canManage(ev) and true or false)
+        row.status:ClearAllPoints()
+        row.status:SetPoint("LEFT", mine and row.no or row.r, "RIGHT", 10, 0)
+        if canManage(ev) then row.status:SetPoint("RIGHT", row.del, "LEFT", -8, 0) else row.status:SetPoint("RIGHT", row, "RIGHT", -6, 0) end
     end)
     ui.list:SetEmptyText("No upcoming events yet. Officers (and the ranks they allow) post raid nights, PvP pushes and leveling groups here, for every RUIN guild.")
 
