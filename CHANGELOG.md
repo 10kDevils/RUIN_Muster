@@ -2,6 +2,12 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.17
+
+- **One button per role in the event list.** Each shows the role's icon, name and count ("Melee 1/12") and fills up with its color as people sign up. Your own role is lit, with a check mark.
+- **Titles and counts are always in view.** The buttons sit under the title instead of over it; your raid group and the rally point are on the right.
+- **Tooltips show the role counts.** An event's lists every role; a role button's shows who signed up for it.
+
 ## 0.9.16
 
 - **Deleted events stay deleted.** An officer who was offline when an event was deleted brought it back for the whole org at their next login. Muster remembers what was deleted, and tells whoever still has it.
