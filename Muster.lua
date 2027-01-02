@@ -21,7 +21,7 @@ end
 local W = R.Widgets
 local C = W.COLORS
 
-local M = R:RegisterModule("Muster", { version = "0.9.17" })
+local M = R:RegisterModule("Muster", { version = "0.9.18" })
 
 local KINDS = { "Raid", "Dungeon", "PvP", "Leveling", "Social" }
 local SIZES = { "Open", "5", "10", "20", "40" }
@@ -307,7 +307,17 @@ local function noteDeleted(id, ev)
     deleted()[id] = { u = math.max(at + KEEP_AFTER, GetServerTime() + 30 * 86400), by = ev and ev.by or nil }
 end
 M.NoteDeleted = noteDeleted
+M.WasDeleted = wasDeleted
 local telling = {}            -- events an officer is about to say again are deleted
+-- Someone still has a deleted event: one officer tells the org again.
+function M.TellDeleted(id)
+    local me = R:GetPlayer().name
+    if telling[id] or not (R:IsOfficer() or (me and moderator(me))) then return end
+    telling[id] = true
+    C_Timer.After(2 + math.random() * 8, function()
+        if telling[id] then telling[id] = nil; M:Send("DELETE", { id = id }, "ORG") end
+    end)
+end
 
 -- Withdrawn sign-ups, { [guid] = when } on the event: an older copy of the
 -- event from another member doesn't put them back.
@@ -387,15 +397,7 @@ end
 function M:OnEvent(ev, sender)
     if not validEvent(ev) then return end
     if wasDeleted(ev.id, ev.by) then
-        -- the sender missed the deletion: one officer tells them
-        local me = R:GetPlayer().name
-        if (R:IsOfficer() or (me and moderator(me))) and mayChange(ev, sender) and not telling[ev.id] then
-            local id = ev.id
-            telling[id] = true
-            C_Timer.After(2 + math.random() * 8, function()
-                if telling[id] then telling[id] = nil; self:Send("DELETE", { id = id }, "ORG") end
-            end)
-        end
+        if mayChange(ev, sender) then M.TellDeleted(ev.id) end    -- the sender missed the deletion
         return
     end
     local cur = db.events[ev.id]
@@ -911,6 +913,7 @@ local function buildEvents(page)
     ui.listHeader = W.Header(page, "Upcoming events")
     ui.listHeader:SetPoint("TOPLEFT", 0, -4)
     if ns.Sync and ns.Sync.AttachToEvents then ui.discordBtn = ns.Sync.AttachToEvents(page, ui.listHeader) end
+    if ns.AppData and ui.discordBtn then ui.fromDiscordBtn = ns.AppData.AttachToEvents(page, ui.discordBtn) end
     ui.newBtn = W.Button(page, "New event", 96, function()
         ui.formOpen = not ui.formOpen
         refreshPage()

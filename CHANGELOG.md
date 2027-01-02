@@ -2,6 +2,11 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.18
+
+- **Sync from Discord.** Copy the code from RUIN Herald's Sync to App button, paste it in Muster (`/event paste`), and your events, sign-ups and deletions are up to date. What changed is passed on to everyone else in the org, whatever your rank: the code is signed, and every Muster checks the signature. Needs RUIN Core 0.9.16.
+- **Copy for Discord is now called Sync to Discord.**
+
 ## 0.9.17
 
 - **One button per role in the event list.** Each shows the role's icon, name and count ("Melee 1/12") and fills up with its color as people sign up. Your own role is lit, with a check mark.

@@ -47,6 +47,8 @@ local function entryFor(ev, now)
     return tostring(ev.t or 0) .. "/" .. tostring(ev.rosterT or 0) .. "/" .. table.concat(parts, ",")
 end
 
+S.EntryFor = entryFor
+
 function S.Snapshot()
     local d, out = db(), {}
     if not d or type(d.events) ~= "table" then return out end
@@ -161,7 +163,7 @@ loader:SetScript("OnEvent", function(self, event, name)
 end)
 
 ---------------------------------------------------------------------------
--- Copy for Discord: no program needed. Every upcoming event goes into one
+-- Sync to Discord: no program needed. Every upcoming event goes into one
 -- code; an officer pastes it into /event sync in Discord and RUIN Herald
 -- updates the event posts. The code carries the whole list, so events
 -- deleted here disappear from Discord too.
@@ -325,7 +327,7 @@ function S.CopyForDiscord()
     end
     local function show(i)
         local last = i == #parts
-        local title = #parts > 1 and ("Copy for Discord (%d of %d)"):format(i, #parts) or "Copy for Discord"
+        local title = #parts > 1 and ("Sync to Discord (%d of %d)"):format(i, #parts) or "Sync to Discord"
         local hint
         if #parts == 1 then
             hint = ("%d event%s. Ctrl+C, then in Discord type /event sync and paste it in."):format(n, n == 1 and "" or "s")
@@ -340,7 +342,7 @@ end
 
 -- A button beside the "Upcoming events" heading (Muster.lua calls this when it builds its page).
 function S.AttachToEvents(page, heading)
-    local b = W.Button(page, "Copy for Discord", 124, function() S.CopyForDiscord() end)
+    local b = W.Button(page, "Sync to Discord", 116, function() S.CopyForDiscord() end)
     b:SetPoint("LEFT", heading, "RIGHT", 12, 0)
     b.tip = "Copies every upcoming event into a code. In Discord, type /event sync and paste it, "
         .. "and RUIN Herald updates the event posts. Nothing to install."
@@ -353,7 +355,7 @@ end
 -- event posts. First they link their Discord account to their character:
 -- Herald gives a code, they type /event link CODE here, and every RUIN
 -- client keeps the claim only if it really came from that character (the
--- game vouches for who sent a message). Scribes and Copy for Discord carry
+-- game vouches for who sent a message). Scribes and Sync to Discord carry
 -- the claims to Herald.
 -- The Scribe writes Discord sign-ups into DiscordInbox.lua (in this addon's
 -- folder), which the game reads at login and on a reload. An officer's Muster
@@ -417,6 +419,8 @@ local function applySignup(ev, g, s)
     end
     return true
 end
+
+S.ApplySignup = applySignup
 
 function S.OnDiscordSign(_, d, sender)
     if not officer(sender) then return end                 -- relayed by a verified officer only
@@ -572,6 +576,7 @@ local HELP = {
     "|cffd4a017RUIN Muster and Discord|r",
     "  /event link <code> - link your Discord account (get the code with /event link in Discord)",
     "  /event discord - copy the upcoming events for /event sync in Discord",
+    "  /event paste - bring in the events from Discord (copy them with Sync to App there)",
     "  /event sync - save now, for your RUIN Scribe (reloads your UI)",
     "  /event scribe - the Sync to Discord button, for players who run a RUIN Scribe",
     "  /muster - open RUIN Muster",
@@ -587,6 +592,8 @@ local function discordCommand(input)
         S.Sync()
     elseif cmd == "discord" then
         S.CopyForDiscord()
+    elseif cmd == "paste" and ns.AppData then
+        ns.AppData.Paste()
     elseif cmd == "link" then
         S.Link((input or ""):match("^%s*%S+%s+(.-)%s*$"))
     else
